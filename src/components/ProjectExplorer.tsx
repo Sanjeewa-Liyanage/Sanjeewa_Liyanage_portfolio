@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Terminal, Play, Github, ExternalLink, X } from 'lucide-react';
+import { Terminal, Play, GitBranch, ExternalLink, X } from 'lucide-react';
 import clsx from 'clsx';
 
 export default function ProjectExplorer({ projects }: { projects: any[] }) {
@@ -114,7 +114,7 @@ export default function ProjectExplorer({ projects }: { projects: any[] }) {
                     <div className="flex gap-4 pt-6 border-t border-white/5 mt-6 font-sans">
                       {selectedProject.githubUrl && (
                         <a href={selectedProject.githubUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 rounded bg-white/5 hover:bg-white/10 transition-colors text-white border border-white/10">
-                          <Github size={16} /> Repository
+                          <GitBranch size={16} /> Repository
                         </a>
                       )}
                       {selectedProject.demoUrl && (

@@ -1,6 +1,5 @@
 import HeroScene from '@/components/HeroScene';
 import SkillsRegistry from '@/components/SkillsRegistry';
-import ProjectExplorer from '@/components/ProjectExplorer';
 import EventLog from '@/components/EventLog';
 import ApiTester from '@/components/ApiTester';
 import { getPortfolioData } from '@/lib/storage';
@@ -19,7 +18,7 @@ export default async function Home() {
   }
 
   return (
-    <main className="min-h-screen p-4 md:p-8 max-w-7xl mx-auto space-y-16">
+    <main className="min-h-screen p-4 md:p-8 max-w-[1600px] w-full mx-auto space-y-16">
       {/* HEADER */}
       <header className="flex items-center justify-between py-4 border-b border-white/10">
         <div className="flex flex-col">
@@ -39,12 +38,12 @@ export default async function Home() {
         </nav>
       </header>
 
-      {/* HERO SECTION */}
+      {/* HERO SECTION (Now includes Project Explorer) */}
       <section id="topology" className="space-y-4">
         <h2 className="text-xl font-mono text-gray-300">
-          <span className="text-neon-cyan">#</span> NETWORK_TOPOLOGY
+          <span className="text-neon-cyan">#</span> CYBER_CITY
         </h2>
-        <HeroScene />
+        <HeroScene projects={data.projects} />
       </section>
 
       {/* SKILLS SECTION */}
@@ -53,14 +52,6 @@ export default async function Home() {
           <span className="text-neon-cyan">#</span> MICROSERVICE_REGISTRY
         </h2>
         <SkillsRegistry skills={data.skills} />
-      </section>
-
-      {/* PROJECTS SECTION */}
-      <section id="pipeline" className="space-y-4">
-        <h2 className="text-xl font-mono text-gray-300">
-          <span className="text-neon-cyan">#</span> API_DATA_PIPELINE
-        </h2>
-        <ProjectExplorer projects={data.projects} />
       </section>
 
       {/* EXPERIENCE SECTION */}
@@ -78,7 +69,7 @@ export default async function Home() {
         </h2>
         <ApiTester profile={data.profile} />
       </section>
-      
+
       {/* FOOTER */}
       <footer className="py-8 text-center text-xs font-mono text-gray-500 border-t border-white/10 mt-16">
         <p>SYSTEM UPTIME: <span className="text-neon-emerald">99.99%</span></p>
