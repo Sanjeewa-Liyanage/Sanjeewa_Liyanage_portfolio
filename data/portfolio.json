@@ -1,0 +1,57 @@
+{
+  "profile": {
+    "name": "Sanjeewa Liyanage",
+    "title": "Backend Software Engineer & System Architect",
+    "location": "Sri Lanka",
+    "email": "liyanages158@gmail.com",
+    "github": "https://github.com/Sanjeewa-Liyanage",
+    "linkedin": "https://lk.linkedin.com/in/sanjeewa-prabath-liyanage",
+    "about": "A passionate full-stack developer from Sri Lanka. I enjoy exploring new places and capturing the moments in my free time!"
+  },
+  "skills": [
+    { "id": "s1", "name": "React", "category": "Frontend", "status": "HEALTHY", "metrics": "Thread Pool: Active" },
+    { "id": "s2", "name": "Next.js", "category": "Frontend", "status": "HEALTHY", "metrics": "Memory Usage: Optimized" },
+    { "id": "s3", "name": "Java", "category": "Backend", "status": "HEALTHY", "metrics": "Memory Usage: Optimized" },
+    { "id": "s4", "name": "TypeScript", "category": "Languages", "status": "HEALTHY", "metrics": "Thread Pool: Active" },
+    { "id": "s5", "name": "Node.js", "category": "Backend", "status": "HEALTHY", "metrics": "Thread Pool: Active" },
+    { "id": "s6", "name": "NestJS", "category": "Backend", "status": "HEALTHY", "metrics": "Memory Usage: Optimized" },
+    { "id": "s7", "name": "Express", "category": "Backend", "status": "HEALTHY", "metrics": "Thread Pool: Active" },
+    { "id": "s8", "name": "MongoDB", "category": "Database", "status": "HEALTHY", "metrics": "Latency: 5ms" },
+    { "id": "s9", "name": "MySQL", "category": "Database", "status": "HEALTHY", "metrics": "Latency: 8ms" },
+    { "id": "s10", "name": "PostgreSQL", "category": "Database", "status": "HEALTHY", "metrics": "Latency: 6ms" },
+    { "id": "s11", "name": "Microsoft SQL Server", "category": "Database", "status": "HEALTHY", "metrics": "Latency: 12ms" },
+    { "id": "s12", "name": "Supabase", "category": "BackendService", "status": "HEALTHY", "metrics": "Uptime: 99.99%" },
+    { "id": "s13", "name": "Firebase", "category": "BackendService", "status": "HEALTHY", "metrics": "Uptime: 99.9%" },
+    { "id": "s14", "name": "Google Cloud", "category": "DevOps", "status": "HEALTHY", "metrics": "Uptime: 100%" },
+    { "id": "s15", "name": "Microsoft Azure", "category": "DevOps", "status": "HEALTHY", "metrics": "Uptime: 100%" },
+    { "id": "s16", "name": "Linux", "category": "Other", "status": "HEALTHY", "metrics": "Load: 0.45" },
+    { "id": "s17", "name": "Git", "category": "Other", "status": "HEALTHY", "metrics": "Status: Clean" }
+  ],
+  "projects": [
+    {
+      "id": "p1",
+      "title": "Trackify",
+      "description": "Modern tracking application currently under development.",
+      "architecture": "Microservices architecture utilizing Java and Node.js for backend services, with a Next.js frontend communicating via REST APIs.",
+      "techStack": ["React", "Next", "Java", "TypeScript"],
+      "githubUrl": "https://github.com/Sanjeewa-Liyanage",
+      "demoUrl": "",
+      "featured": true,
+      "method": "GET",
+      "endpoint": "/api/v1/projects/trackify"
+    }
+  ],
+  "experience": [
+    {
+      "id": "e1",
+      "timestamp": "Present",
+      "organization": "Trackify",
+      "role": "Full-Stack Developer",
+      "breakdown": [
+        "Developing core backend architecture and API gateways.",
+        "Building responsive frontend components using React and Next.js.",
+        "Managing system data flow with Java and TypeScript."
+      ]
+    }
+  ]
+}
