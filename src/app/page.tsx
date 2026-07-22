@@ -1,6 +1,4 @@
-import HeroScene from '@/components/HeroScene';
-import SkillsRegistry from '@/components/SkillsRegistry';
-import ExperienceCity from '@/components/ExperienceCity';
+import UnifiedCity from '@/components/UnifiedCity';
 import ProfileCard from '@/components/ProfileCard';
 import ApiTester from '@/components/ApiTester';
 import { getPortfolioData } from '@/lib/storage';
@@ -32,9 +30,7 @@ export default async function Home() {
         </div>
         <nav className="hidden md:flex gap-6 font-mono text-sm text-gray-400">
           <a href="#topology" className="hover:text-neon-cyan transition-colors">/topology</a>
-          <a href="#registry" className="hover:text-neon-cyan transition-colors">/registry</a>
           <a href="#pipeline" className="hover:text-neon-cyan transition-colors">/pipeline</a>
-          <a href="#logs" className="hover:text-neon-cyan transition-colors">/logs</a>
           <a href="#ping" className="hover:text-neon-cyan transition-colors">/ping</a>
         </nav>
       </header>
@@ -47,30 +43,13 @@ export default async function Home() {
         <ProfileCard profile={data.profile} />
       </section>
 
-      {/* HERO SECTION (Now includes Project Explorer) */}
+      {/* UNIFIED CITY SECTION */}
       <section id="topology" className="space-y-4">
-        <h2 className="text-xl font-mono text-gray-300">
-          <span className="text-neon-cyan">#</span> CYBER_CITY
+        <h2 className="text-xl font-mono text-gray-300 flex justify-between items-center">
+          <span><span className="text-neon-cyan">#</span> CYBER_METROPOLIS</span>
+          <span className="text-xs text-neon-emerald/50 animate-pulse">SYSTEM_OPTIMIZED</span>
         </h2>
-        <HeroScene projects={data.projects} />
-      </section>
-
-
-
-      {/* EXPERIENCE SECTION */}
-      <section id="logs" className="space-y-4">
-        <h2 className="text-xl font-mono text-gray-300">
-          <span className="text-neon-cyan">#</span> EXPERIENCE_CITY
-        </h2>
-        <ExperienceCity experiences={data.experience} />
-      </section>
-
-      {/* SKILLS SECTION */}
-      <section id="registry" className="space-y-4">
-        <h2 className="text-xl font-mono text-gray-300">
-          <span className="text-neon-cyan">#</span> SKILL_PCB
-        </h2>
-        <SkillsRegistry skills={data.skills} />
+        <UnifiedCity projects={data.projects} experiences={data.experience} skills={data.skills} />
       </section>
 
       {/* CONTACT SECTION */}

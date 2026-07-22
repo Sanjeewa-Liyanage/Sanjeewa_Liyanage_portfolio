@@ -40,6 +40,7 @@ interface Education {
   type: string;
   color: string;
   year: string;
+  areaOfStudy?: string;
 }
 
 interface Profile {
@@ -209,6 +210,7 @@ export default function ProfileCard({ profile }: { profile: Profile }) {
                     <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: edu.color, boxShadow: `0 0 8px ${edu.color}` }} />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm text-white font-semibold truncate">{edu.institution}</p>
+                      {edu.areaOfStudy && <p className="text-xs text-neon-cyan/80 font-mono truncate mb-1">{edu.areaOfStudy}</p>}
                       <p className="text-xs text-gray-500 font-mono">{edu.year}</p>
                     </div>
                     <span

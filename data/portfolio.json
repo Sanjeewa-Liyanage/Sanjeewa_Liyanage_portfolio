@@ -4,14 +4,18 @@
     "title": "Backend Software Engineer & System Architect",
     "location": "Sri Lanka",
     "email": "liyanages158@gmail.com",
-    "phone": "",
+    "phone": "070 612 0481",
     "github": "https://github.com/Sanjeewa-Liyanage",
     "linkedin": "https://lk.linkedin.com/in/sanjeewa-prabath-liyanage",
     "about": "A passionate full-stack developer from Sri Lanka. I enjoy exploring new places and capturing the moments in my free time!",
     "education": [
-      { "id": "edu1", "institution": "Christ King College", "type": "SCHOOL", "color": "#ff8c00", "year": "2008 - 2020" },
-      { "id": "edu2", "institution": "Esoft Metro College", "type": "DIPLOMA", "color": "#a855f7", "year": "2021 - 2022" },
-      { "id": "edu3", "institution": "Uva Wellassa University of Sri Lanka", "type": "UNIVERSITY", "color": "#ffd700", "year": "2022 - Present" }
+      {
+        "id": "edu3",
+        "institution": "Uva Wellassa University of Sri Lanka",
+        "type": "UNIVERSITY",
+        "color": "#e3c516",
+        "year": "2022 - Present"
+      }
     ]
   },
   "skills": [
@@ -205,7 +209,7 @@
     },
     {
       "id": "p_research_1",
-      "title": "Developing Software Architecture for Academics professional development",
+      "title": "Research Project (Coming soon)",
       "description": "Ongoing research regarding next-generation software architectures, microservices optimization, and distributed systems resilience.",
       "architecture": "Microservices, Event-Driven Architecture, Service Mesh",
       "techStack": [

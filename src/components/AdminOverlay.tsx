@@ -218,6 +218,11 @@ export default function AdminOverlay() {
                                         <input className="w-full bg-black/50 border border-white/10 rounded px-2 py-1 text-white text-xs focus:border-neon-cyan outline-none" value={edu.institution}
                                           onChange={e => { const arr = [...(portfolioData.profile.education||[])]; arr[ei]={...arr[ei],institution:e.target.value}; setPortfolioData({...portfolioData,profile:{...portfolioData.profile,education:arr}}); }} />
                                       </div>
+                                      <div className="col-span-2">
+                                        <label className="block text-xs text-gray-500 mb-1">Area of Study (Degree/Diploma)</label>
+                                        <input className="w-full bg-black/50 border border-white/10 rounded px-2 py-1 text-white text-xs focus:border-neon-cyan outline-none" value={edu.areaOfStudy || ''} placeholder="e.g. B.Sc. in Computer Science"
+                                          onChange={e => { const arr = [...(portfolioData.profile.education||[])]; arr[ei]={...arr[ei],areaOfStudy:e.target.value}; setPortfolioData({...portfolioData,profile:{...portfolioData.profile,education:arr}}); }} />
+                                      </div>
                                       <div>
                                         <label className="block text-xs text-gray-500 mb-1">Type</label>
                                         <select className="w-full bg-black/50 border border-white/10 rounded px-2 py-1 text-white text-xs focus:border-neon-cyan outline-none" value={edu.type}
