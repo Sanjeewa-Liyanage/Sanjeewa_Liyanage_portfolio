@@ -248,6 +248,17 @@
       ]
     },
     {
+      "id": "e1",
+      "timestamp": "2023-2024",
+      "organization": "Web Wizards",
+      "role": "Full-Stack Developer",
+      "breakdown": [
+        "Developing core backend architecture and API gateways.",
+        "Building responsive frontend components using React and Next.js.",
+        "Managing system data flow with Java and TypeScript."
+      ]
+    },
+    {
       "id": "e1784619047885",
       "timestamp": "Present",
       "organization": "CSI Dev Team",
