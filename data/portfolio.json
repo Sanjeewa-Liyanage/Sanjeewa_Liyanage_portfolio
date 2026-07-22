@@ -4,11 +4,31 @@
     "title": "Backend Software Engineer & System Architect",
     "location": "Sri Lanka",
     "email": "liyanages158@gmail.com",
+    "phone": "",
     "github": "https://github.com/Sanjeewa-Liyanage",
     "linkedin": "https://lk.linkedin.com/in/sanjeewa-prabath-liyanage",
-    "about": "A passionate full-stack developer from Sri Lanka. I enjoy exploring new places and capturing the moments in my free time!"
+    "about": "A passionate full-stack developer from Sri Lanka. I enjoy exploring new places and capturing the moments in my free time!",
+    "education": [
+      { "id": "edu1", "institution": "Christ King College", "type": "SCHOOL", "color": "#ff8c00", "year": "2008 - 2020" },
+      { "id": "edu2", "institution": "Esoft Metro College", "type": "DIPLOMA", "color": "#a855f7", "year": "2021 - 2022" },
+      { "id": "edu3", "institution": "Uva Wellassa University of Sri Lanka", "type": "UNIVERSITY", "color": "#ffd700", "year": "2022 - Present" }
+    ]
   },
   "skills": [
+    {
+      "id": "s1784653128672",
+      "name": "Kotlin",
+      "category": "Languages",
+      "status": "HEALTHY",
+      "metrics": "Usage: Low"
+    },
+    {
+      "id": "s1784652829716",
+      "name": "Laravel",
+      "category": "Backend",
+      "status": "HEALTHY",
+      "metrics": "Usage: Low"
+    },
     {
       "id": "s1",
       "name": "React",
@@ -26,7 +46,7 @@
     {
       "id": "s3",
       "name": "Java",
-      "category": "Language",
+      "category": "Languages",
       "status": "HEALTHY",
       "metrics": "Memory Usage: Optimized"
     },
@@ -202,6 +222,17 @@
   ],
   "experience": [
     {
+      "id": "e1784653962527",
+      "timestamp": "2022 - 2023",
+      "organization": "MCS Computer Systems ",
+      "role": "IT support and Technician",
+      "breakdown": [
+        "Maintaining Kiosk and Teller Scanners",
+        "Repair Kiosk and Teller Scanner ",
+        ""
+      ]
+    },
+    {
       "id": "e1",
       "timestamp": "2025-2026",
       "organization": "UnicusX Private Limited",
@@ -216,7 +247,7 @@
       "id": "e1784619047885",
       "timestamp": "Present",
       "organization": "CSI Dev Team",
-      "role": "Trainedd Web Developer",
+      "role": "Trainee Web Developer",
       "breakdown": [
         "Developing core backend architecture and API gateways.",
         "Building responsive frontend components using React and Next.js.",

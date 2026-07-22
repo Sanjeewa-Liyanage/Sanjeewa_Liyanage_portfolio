@@ -13,7 +13,7 @@ export interface Skill {
   id: string;
   name: string;
   category: string;
-  status: string;
+  level?: string;
 }
 
 interface ChipSkill extends Skill {
@@ -23,9 +23,6 @@ interface ChipSkill extends Skill {
 }
 
 function ChipHUD({ skill, onClose }: { skill: ChipSkill, onClose: () => void }) {
-  const clockSpeed = (skill.name.length * 1.2 + 2).toFixed(1);
-  const cacheSize = (skill.name.length * 4) % 64 + 16;
-  const temp = (45 + skill.name.length % 20).toFixed(1);
 
   return (
     <Html position={[0, 1.5, 0]} zIndexRange={[100, 0]} center>
@@ -49,57 +46,29 @@ function ChipHUD({ skill, onClose }: { skill: ChipSkill, onClose: () => void }) 
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 mb-4">
-          <div className="bg-white/5 p-2 rounded border border-white/5">
-            <div className="text-[8px] text-white/40 mb-1">CLOCK SPD</div>
-            <div className="text-white text-xs">{clockSpeed} GHz</div>
-          </div>
-          <div className="bg-white/5 p-2 rounded border border-white/5">
-            <div className="text-[8px] text-white/40 mb-1">L3 CACHE</div>
-            <div className="text-white text-xs">{cacheSize} MB</div>
-          </div>
-          <div className="bg-white/5 p-2 rounded border border-white/5">
-            <div className="text-[8px] text-white/40 mb-1">THERMAL</div>
-            <div className="text-white text-xs flex items-center gap-1">
-              {temp}°C <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: Number(temp) > 60 ? '#ff3366' : '#00ff9d' }} />
+        <div className="mb-4">
+          <div className="bg-white/5 p-3 rounded border border-white/5 flex items-center justify-between">
+            <div>
+              <div className="text-[8px] text-white/40 mb-1">PROFICIENCY LEVEL</div>
+              <div className="text-white text-sm font-bold uppercase tracking-wider">{skill.level || 'Intermediate'}</div>
             </div>
-          </div>
-          <div className="bg-white/5 p-2 rounded border border-white/5">
-            <div className="text-[8px] text-white/40 mb-1">VOLTAGE</div>
-            <div className="text-white text-xs">1.25V</div>
+            <div className="flex gap-1">
+              {[...Array(4)].map((_, i) => {
+                const levels = ['poor', 'intermediate', 'excellent', 'expert'];
+                const currentLevelIndex = levels.indexOf((skill.level || 'intermediate').toLowerCase());
+                const isActive = i <= currentLevelIndex;
+                return (
+                  <div 
+                    key={i} 
+                    className={`w-4 h-1.5 rounded-sm ${isActive ? '' : 'opacity-20'}`}
+                    style={{ backgroundColor: isActive ? skill.color : '#ffffff' }}
+                  />
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        <div className="space-y-2">
-          <div>
-            <div className="flex justify-between text-[8px] text-white/50 mb-1">
-              <span>PROCESSING LOAD</span>
-              <span>78%</span>
-            </div>
-            <div className="h-0.5 w-full bg-white/10 overflow-hidden">
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: '78%' }}
-                className="h-full"
-                style={{ backgroundColor: skill.color }}
-              />
-            </div>
-          </div>
-          <div>
-            <div className="flex justify-between text-[8px] text-white/50 mb-1">
-              <span>MEMORY ALLOC</span>
-              <span>42%</span>
-            </div>
-            <div className="h-0.5 w-full bg-white/10 overflow-hidden">
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: '42%' }}
-                className="h-full"
-                style={{ backgroundColor: skill.color }}
-              />
-            </div>
-          </div>
-        </div>
       </motion.div>
     </Html>
   );

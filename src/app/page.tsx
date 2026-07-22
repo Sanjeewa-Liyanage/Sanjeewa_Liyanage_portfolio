@@ -1,6 +1,7 @@
 import HeroScene from '@/components/HeroScene';
 import SkillsRegistry from '@/components/SkillsRegistry';
-import EventLog from '@/components/EventLog';
+import ExperienceCity from '@/components/ExperienceCity';
+import ProfileCard from '@/components/ProfileCard';
 import ApiTester from '@/components/ApiTester';
 import { getPortfolioData } from '@/lib/storage';
 
@@ -38,6 +39,14 @@ export default async function Home() {
         </nav>
       </header>
 
+      {/* PROFILE SECTION */}
+      <section id="profile" className="space-y-4">
+        <h2 className="text-xl font-mono text-gray-300">
+          <span className="text-neon-cyan">#</span> OPERATOR_PROFILE
+        </h2>
+        <ProfileCard profile={data.profile} />
+      </section>
+
       {/* HERO SECTION (Now includes Project Explorer) */}
       <section id="topology" className="space-y-4">
         <h2 className="text-xl font-mono text-gray-300">
@@ -46,20 +55,22 @@ export default async function Home() {
         <HeroScene projects={data.projects} />
       </section>
 
-      {/* SKILLS SECTION */}
-      <section id="registry" className="space-y-4">
-        <h2 className="text-xl font-mono text-gray-300">
-          <span className="text-neon-cyan">#</span> MICROSERVICE_REGISTRY
-        </h2>
-        <SkillsRegistry skills={data.skills} />
-      </section>
+
 
       {/* EXPERIENCE SECTION */}
       <section id="logs" className="space-y-4">
         <h2 className="text-xl font-mono text-gray-300">
-          <span className="text-neon-cyan">#</span> SYSTEM_EVENT_LOG
+          <span className="text-neon-cyan">#</span> EXPERIENCE_CITY
         </h2>
-        <EventLog experiences={data.experience} />
+        <ExperienceCity experiences={data.experience} />
+      </section>
+
+      {/* SKILLS SECTION */}
+      <section id="registry" className="space-y-4">
+        <h2 className="text-xl font-mono text-gray-300">
+          <span className="text-neon-cyan">#</span> SKILL_PCB
+        </h2>
+        <SkillsRegistry skills={data.skills} />
       </section>
 
       {/* CONTACT SECTION */}

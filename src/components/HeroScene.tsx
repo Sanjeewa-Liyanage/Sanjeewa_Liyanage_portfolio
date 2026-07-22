@@ -53,50 +53,10 @@ function GroundGrid() {
   );
 }
 
-// Individual project represented as a neon skyscraper
-function ProjectBuilding({ project, position, color, onSelect, isSelected }: any) {
-  const [hovered, setHovered] = useState(false);
-
-  const meshRef = useRef<THREE.Mesh>(null);
-  const glowRef = useRef<THREE.Mesh>(null);
-
-  useFrame((state) => {
-    if (glowRef.current) {
-      glowRef.current.rotation.y += 0.01;
-    }
-    if (meshRef.current) {
-      // Gentle floating effect
-      meshRef.current.position.y = 2 + Math.sin(state.clock.elapsedTime * 1.5 + position[0]) * 0.2;
-    }
-  });
-
+// Project HUD Component
+function ProjectHUD({ project, color, onSelect, isSelected }: any) {
   return (
-    <group position={position}>
-      {/* The Building Core */}
-      <Box
-        ref={meshRef}
-        args={[1.5, 4, 1.5]}
-        position={[0, 2, 0]}
-        onPointerOver={(e) => { e.stopPropagation(); setHovered(true); document.body.style.cursor = 'pointer'; }}
-        onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto'; }}
-        onClick={(e) => { e.stopPropagation(); onSelect(project); }}
-      >
-        <meshStandardMaterial
-          color={color}
-          emissive={color}
-          emissiveIntensity={hovered || isSelected ? 3 : 0.8}
-          metalness={0.8}
-          roughness={0.2}
-          wireframe={isSelected}
-        />
-      </Box>
-
-      {/* Outer wireframe glow */}
-      <mesh ref={glowRef} position={[0, 2, 0]}>
-        <cylinderGeometry args={[1.3, 1.3, 5, 8]} />
-        <meshBasicMaterial color={color} transparent opacity={hovered ? 0.4 : 0.1} wireframe />
-      </mesh>
-
+    <>
       {/* Floating Holographic Label */}
       {!isSelected && (
         <Text
@@ -175,6 +135,287 @@ function ProjectBuilding({ project, position, color, onSelect, isSelected }: any
           </div>
         </Html>
       )}
+    </>
+  );
+}
+
+// Individual project represented as a neon skyscraper
+function ProjectBuilding({ project, position, color, onSelect, isSelected }: any) {
+  const [hovered, setHovered] = useState(false);
+
+  const meshRef = useRef<THREE.Mesh>(null);
+  const glowRef = useRef<THREE.Mesh>(null);
+
+  useFrame((state) => {
+    if (glowRef.current) {
+      glowRef.current.rotation.y += 0.01;
+    }
+    if (meshRef.current) {
+      // Gentle floating effect
+      meshRef.current.position.y = 2 + Math.sin(state.clock.elapsedTime * 1.5 + position[0]) * 0.2;
+    }
+  });
+
+  return (
+    <group position={position}>
+      {/* The Building Core */}
+      <Box
+        ref={meshRef}
+        args={[1.5, 4, 1.5]}
+        position={[0, 2, 0]}
+        onPointerOver={(e) => { e.stopPropagation(); setHovered(true); document.body.style.cursor = 'pointer'; }}
+        onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto'; }}
+        onClick={(e) => { e.stopPropagation(); onSelect(project); }}
+      >
+        <meshStandardMaterial
+          color={color}
+          emissive={color}
+          emissiveIntensity={hovered || isSelected ? 3 : 0.8}
+          metalness={0.8}
+          roughness={0.2}
+          wireframe={isSelected}
+        />
+      </Box>
+
+      {/* Outer wireframe glow */}
+      <mesh ref={glowRef} position={[0, 2, 0]}>
+        <cylinderGeometry args={[1.3, 1.3, 5, 8]} />
+        <meshBasicMaterial color={color} transparent opacity={hovered ? 0.4 : 0.1} wireframe />
+      </mesh>
+
+      <ProjectHUD project={project} color={color} onSelect={onSelect} isSelected={isSelected} />
+    </group>
+  );
+}
+
+// Small worker robot for construction sites
+function WorkerRobot({ position, color, phase }: any) {
+  const ref = useRef<THREE.Group>(null);
+  useFrame((state) => {
+    if (ref.current) {
+      ref.current.rotation.y = state.clock.elapsedTime * 2 + phase;
+      ref.current.position.y = position[1] + Math.abs(Math.sin(state.clock.elapsedTime * 5 + phase)) * 0.1;
+    }
+  });
+  return (
+    <group position={position} ref={ref}>
+      <mesh position={[0, 0.2, 0]}>
+        <boxGeometry args={[0.2, 0.4, 0.2]} />
+        <meshStandardMaterial color="#444" />
+      </mesh>
+      <mesh position={[0, 0.5, 0]}>
+        <sphereGeometry args={[0.12]} />
+        <meshBasicMaterial color={color} />
+      </mesh>
+    </group>
+  );
+}
+
+// Construction building for ongoing projects
+function ConstructionBuilding({ project, position, color, onSelect, isSelected }: any) {
+  const [hovered, setHovered] = useState(false);
+  const groupRef = useRef<THREE.Group>(null);
+  const craneRef = useRef<THREE.Group>(null);
+  
+  useFrame((state) => {
+    if (groupRef.current) {
+      groupRef.current.position.y = Math.sin(state.clock.elapsedTime * 1.5 + position[0]) * 0.1;
+    }
+    if (craneRef.current) {
+      craneRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.5) * 1.5;
+    }
+  });
+
+  return (
+    <group position={position}>
+      <group 
+        ref={groupRef}
+        onPointerOver={(e) => { e.stopPropagation(); setHovered(true); document.body.style.cursor = 'pointer'; }}
+        onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto'; }}
+        onClick={(e) => { e.stopPropagation(); onSelect(project); }}
+      >
+        {/* Core unfinished building */}
+        <mesh position={[0, 1, 0]}>
+          <boxGeometry args={[1.5, 2, 1.5]} />
+          <meshStandardMaterial
+            color="#222"
+            metalness={0.8}
+            roughness={0.2}
+            wireframe={isSelected}
+          />
+        </mesh>
+        
+        {/* Exposed Beams (Scaffolding) */}
+        <mesh position={[0, 3, 0]}>
+          <boxGeometry args={[1.6, 2, 1.6]} />
+          <meshBasicMaterial color={color} wireframe transparent opacity={hovered || isSelected ? 0.8 : 0.4} />
+        </mesh>
+        
+        {/* Crane */}
+        <group ref={craneRef} position={[0.6, 4, 0]}>
+          {/* Mast */}
+          <mesh position={[0, 0.5, 0]}>
+            <boxGeometry args={[0.1, 1, 0.1]} />
+            <meshStandardMaterial color="#eb9800" />
+          </mesh>
+          {/* Jib */}
+          <mesh position={[-0.5, 1, 0]}>
+            <boxGeometry args={[1.5, 0.1, 0.1]} />
+            <meshStandardMaterial color="#eb9800" />
+          </mesh>
+          {/* Cable */}
+          <mesh position={[-1, 0.5, 0]}>
+            <cylinderGeometry args={[0.01, 0.01, 1]} />
+            <meshBasicMaterial color="#ffffff" />
+          </mesh>
+          {/* Hook/Load */}
+          <mesh position={[-1, 0, 0]}>
+            <boxGeometry args={[0.2, 0.2, 0.2]} />
+            <meshStandardMaterial color={color} />
+          </mesh>
+        </group>
+
+        {/* Worker Robots */}
+        <WorkerRobot position={[0.9, 0, 0.9]} color={color} phase={0} />
+        <WorkerRobot position={[-0.9, 2, 0]} color={color} phase={1.5} />
+        <WorkerRobot position={[0, 4.1, 0.5]} color={color} phase={3} />
+      </group>
+
+      <ProjectHUD project={project} color={color} onSelect={onSelect} isSelected={isSelected} />
+    </group>
+  );
+}
+
+// Science lab for research projects
+function ResearchLab({ project, position, color, onSelect, isSelected, isOngoing = false }: any) {
+  const [hovered, setHovered] = useState(false);
+  const groupRef = useRef<THREE.Group>(null);
+  const ringRef = useRef<THREE.Mesh>(null);
+  const craneRef = useRef<THREE.Group>(null);
+  
+  useFrame((state) => {
+    if (groupRef.current) {
+      groupRef.current.position.y = Math.sin(state.clock.elapsedTime * 1.5 + position[0]) * 0.1;
+    }
+    if (ringRef.current) {
+      ringRef.current.rotation.y = state.clock.elapsedTime;
+      ringRef.current.rotation.z = Math.sin(state.clock.elapsedTime * 2) * 0.2;
+    }
+    if (isOngoing && craneRef.current) {
+      craneRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.5) * 1.5;
+    }
+  });
+
+  return (
+    <group position={position}>
+      <group 
+        ref={groupRef}
+        onPointerOver={(e) => { e.stopPropagation(); setHovered(true); document.body.style.cursor = 'pointer'; }}
+        onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto'; }}
+        onClick={(e) => { e.stopPropagation(); onSelect(project); }}
+      >
+        {/* Base Cylinder */}
+        <mesh position={[0, 0.5, 0]}>
+          <cylinderGeometry args={[1.5, 1.5, 1, 16]} />
+          <meshStandardMaterial
+            color={isOngoing ? "#222" : "#111"}
+            metalness={isOngoing ? 0.8 : 0.9}
+            roughness={isOngoing ? 0.2 : 0.1}
+            wireframe={isSelected}
+          />
+        </mesh>
+        
+        {/* Glass Dome */}
+        {isOngoing ? (
+          <mesh position={[0, 1, 0]}>
+            <sphereGeometry args={[1.4, 16, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
+            <meshBasicMaterial color={color} wireframe transparent opacity={0.3} />
+          </mesh>
+        ) : (
+          <mesh position={[0, 1, 0]}>
+            <sphereGeometry args={[1.4, 16, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
+            <meshPhysicalMaterial 
+              color="#fff" 
+              transparent 
+              opacity={0.3} 
+              roughness={0} 
+              metalness={0.1}
+              transmission={0.9}
+              ior={1.5}
+              emissive={color}
+              emissiveIntensity={hovered || isSelected ? 1 : 0.2}
+            />
+          </mesh>
+        )}
+
+        {/* Central Core (Inside Dome) */}
+        <mesh position={[0, 1, 0]}>
+          <cylinderGeometry args={[0.3, 0.3, 1.5]} />
+          <meshBasicMaterial color={color} />
+        </mesh>
+
+        {/* Rotating Energy Ring */}
+        <mesh ref={ringRef} position={[0, 1.5, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[1.8, 0.05, 16, 32]} />
+          <meshBasicMaterial color={color} transparent={isOngoing} opacity={isOngoing ? 0.5 : 1} />
+        </mesh>
+
+        {/* Antennas */}
+        {!isOngoing && (
+          <>
+            <mesh position={[1, 1, 1]} rotation={[0.2, 0.2, 0]}>
+              <cylinderGeometry args={[0.02, 0.02, 1.5]} />
+              <meshStandardMaterial color="#aaa" />
+            </mesh>
+            <mesh position={[1, 1.75, 1]} rotation={[0.2, 0.2, 0]}>
+              <sphereGeometry args={[0.1]} />
+              <meshBasicMaterial color="#ff0055" />
+            </mesh>
+          </>
+        )}
+
+        {/* Ongoing Scaffolding and Crane */}
+        {isOngoing && (
+          <>
+            {/* Scaffolding */}
+            <mesh position={[0, 1, 0]}>
+              <cylinderGeometry args={[1.6, 1.6, 2, 16]} />
+              <meshBasicMaterial color={color} wireframe transparent opacity={hovered || isSelected ? 0.8 : 0.4} />
+            </mesh>
+            
+            {/* Crane */}
+            <group ref={craneRef} position={[0.8, 2.5, 0]}>
+              {/* Mast */}
+              <mesh position={[0, 0.5, 0]}>
+                <boxGeometry args={[0.1, 1, 0.1]} />
+                <meshStandardMaterial color="#eb9800" />
+              </mesh>
+              {/* Jib */}
+              <mesh position={[-0.5, 1, 0]}>
+                <boxGeometry args={[1.5, 0.1, 0.1]} />
+                <meshStandardMaterial color="#eb9800" />
+              </mesh>
+              {/* Cable */}
+              <mesh position={[-1, 0.5, 0]}>
+                <cylinderGeometry args={[0.01, 0.01, 1]} />
+                <meshBasicMaterial color="#ffffff" />
+              </mesh>
+              {/* Hook/Load */}
+              <mesh position={[-1, 0, 0]}>
+                <boxGeometry args={[0.2, 0.2, 0.2]} />
+                <meshStandardMaterial color={color} />
+              </mesh>
+            </group>
+
+            {/* Worker Robots */}
+            <WorkerRobot position={[1.2, 0, 1.2]} color={color} phase={0} />
+            <WorkerRobot position={[-1.2, 0, -0.5]} color={color} phase={1.5} />
+          </>
+        )}
+
+      </group>
+
+      <ProjectHUD project={project} color={color} onSelect={onSelect} isSelected={isSelected} />
     </group>
   );
 }
@@ -479,16 +720,19 @@ function SceneController({ projects, selectedProjectId, onSelect }: { projects: 
       <RunningRobot speed={0.9} color="#ff0055" radius={9} phase={Math.PI} reverse={true} />
       <RunningRobot speed={1.5} color="#00ff9d" radius={13} phase={Math.PI / 2} />
 
-      {projects.map((proj, i) => (
-        <ProjectBuilding
-          key={proj.id}
-          project={proj}
-          position={projectPositions[proj.id]}
-          color={colors[i % colors.length]}
-          isSelected={selectedProjectId === proj.id}
-          onSelect={onSelect}
-        />
-      ))}
+      {projects.map((proj, i) => {
+        const isSelected = selectedProjectId === proj.id;
+        const color = colors[i % colors.length];
+        const position = projectPositions[proj.id];
+
+        if (proj.type === 'research') {
+          return <ResearchLab key={proj.id} project={proj} position={position} color={color} isSelected={isSelected} onSelect={onSelect} isOngoing={proj.status === 'ongoing'} />;
+        } else if (proj.status === 'ongoing') {
+          return <ConstructionBuilding key={proj.id} project={proj} position={position} color={color} isSelected={isSelected} onSelect={onSelect} />;
+        } else {
+          return <ProjectBuilding key={proj.id} project={proj} position={position} color={color} isSelected={isSelected} onSelect={onSelect} />;
+        }
+      })}
     </>
   );
 }
