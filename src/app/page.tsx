@@ -28,11 +28,8 @@ export default async function Home() {
             &gt; {data.profile.title}
           </p>
         </div>
-        <nav className="hidden md:flex gap-6 font-mono text-sm text-gray-400">
-          <a href="#topology" className="hover:text-neon-cyan transition-colors">/topology</a>
-          <a href="#pipeline" className="hover:text-neon-cyan transition-colors">/pipeline</a>
-          <a href="#ping" className="hover:text-neon-cyan transition-colors">/ping</a>
-        </nav>
+
+
       </header>
 
       {/* PROFILE SECTION */}
@@ -49,7 +46,7 @@ export default async function Home() {
           <span><span className="text-neon-cyan">#</span> CYBER_METROPOLIS</span>
           <span className="text-xs text-neon-emerald/50 animate-pulse">SYSTEM_OPTIMIZED</span>
         </h2>
-        <UnifiedCity projects={data.projects} experiences={data.experience} skills={data.skills} />
+        <UnifiedCity projects={data.projects} experiences={data.experience} skills={data.skills} education={data.profile.education} />
       </section>
 
       {/* CONTACT SECTION */}

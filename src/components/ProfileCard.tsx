@@ -122,11 +122,6 @@ export default function ProfileCard({ profile }: { profile: Profile }) {
             </div>
           </div>
 
-          {/* Status badge */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-neon-emerald/30 bg-neon-emerald/5 backdrop-blur-sm">
-            <span className="w-2 h-2 rounded-full bg-neon-emerald animate-pulse" />
-            <span className="text-xs font-mono text-neon-emerald tracking-wider">AVAILABLE</span>
-          </div>
 
           {/* Social links */}
           <div className="flex flex-col gap-2 w-full">

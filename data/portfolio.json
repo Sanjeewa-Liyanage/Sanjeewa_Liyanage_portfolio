@@ -1,14 +1,31 @@
 {
   "profile": {
     "name": "Sanjeewa Liyanage",
-    "title": "Backend Software Engineer & System Architect",
+    "title": "Full Stack Developer",
     "location": "Sri Lanka",
     "email": "liyanages158@gmail.com",
     "phone": "070 612 0481",
     "github": "https://github.com/Sanjeewa-Liyanage",
     "linkedin": "https://lk.linkedin.com/in/sanjeewa-prabath-liyanage",
-    "about": "A passionate full-stack developer from Sri Lanka. I enjoy exploring new places and capturing the moments in my free time!",
-    "education": []
+    "about": "I am a Full-Stack Developer and Industrial Information Technology undergraduate at Uva Wellassa University of Sri Lanka. With hands-on industry experience building scalable web and mobile solutions, I specialize in modern technologies like Nest.js, Next.js, and Laravel. Whether developing intelligent route optimization algorithms or full-featured educational platforms, I am dedicated to turning complex problems into user-friendly digital products.",
+    "education": [
+      {
+        "id": "edu1",
+        "institution": "Uva Wellassa University of Sri Lanka",
+        "type": "UNIVERSITY",
+        "color": "#e3c516",
+        "year": "2023 - Present",
+        "areaOfStudy": "BSc (Hons) Industrial Information Technology"
+      },
+      {
+        "id": "edu1784819603233",
+        "institution": "Esoft Metro College Jaela",
+        "type": "DIPLOMA",
+        "color": "#2bff00",
+        "year": "2019",
+        "areaOfStudy": "Dip in Information Technology "
+      }
+    ]
   },
   "skills": [
     {
@@ -160,6 +177,25 @@
     }
   ],
   "projects": [
+    {
+      "id": "p1784820457618",
+      "title": "Stock Analyzing Python Model",
+      "description": "A real-time stock analysis and intelligence application designed to process financial market data, leverage Hugging Face AI models, and stream live analytical insights directly to a web interface. The project integrates external financial APIs and machine learning libraries with a lightweight web client for live monitoring and visualization.",
+      "architecture": "An event-driven client-server architecture utilizing an asynchronous Python WebSocket server to fetch external financial API data, run NLP and AI model inference via Hugging Face integrations, and push real-time updates to a frontend client. The backend environment and machine learning dependencies are cleanly isolated and managed for seamless deployment.",
+      "techStack": [
+        "Python",
+        "WebSockets",
+        "Hugging Face API",
+        "External Financial APIs",
+        "HTML",
+        "JavaScript"
+      ],
+      "githubUrl": "https://github.com/sanjeewa-liyanage/Stock_analyzing_py_Model",
+      "method": "GET",
+      "endpoint": "/api/v1/projects/SAPM",
+      "status": "completed",
+      "type": "project"
+    },
     {
       "id": "p1784614258160",
       "title": "The Maths Class ",

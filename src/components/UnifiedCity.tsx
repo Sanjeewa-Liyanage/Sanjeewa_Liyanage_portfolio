@@ -31,7 +31,7 @@ function CityGrid() {
         const isInside = Math.random() > 0.65;
         const radius = isInside 
           ? 10 + Math.random() * 9   // Inside the track (radius 10 to 19)
-          : 32 + Math.random() * 20; // Outside the track and companies (radius 32 to 52)
+          : 50 + Math.random() * 15; // Far outside (radius 50 to 65) to avoid power plants
 
         const x = Math.sin(angle) * radius;
         const z = Math.cos(angle) * radius;
@@ -772,7 +772,7 @@ function TeslaTower({ color = "#00f3ff" }: { color?: string }) {
 // UNIFIED SCENE CONTROLLER
 // ==========================================
 
-function SceneController({ projects, experiences, skills, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange }: any) {
+function SceneController({ projects, experiences, skills, education, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange }: any) {
   const controlsRef = useRef<CameraControls>(null);
   
   const [currentIndex, setCurrentIndex] = useState(-1);
@@ -966,9 +966,22 @@ function SceneController({ projects, experiences, skills, selectedProjectId, onS
       })}
 
       {/* Additional Landmarks */}
-      <EducationBuilding position={[-25, 0, -25]} rotation={[0, Math.PI/4, 0]} color="#ff8c00" name="Christ King College" type="SCHOOL" />
-      <EducationBuilding position={[25, 0, 25]} rotation={[0, Math.PI + Math.PI/4, 0]} color="#ffd700" name="Uva Wellassa University" type="UNIVERSITY" />
-
+      {education?.map((edu: any, index: number) => {
+        const angle = (index / (education.length || 1)) * Math.PI * 2 + Math.PI / 4;
+        const x = Math.sin(angle) * 35;
+        const z = Math.cos(angle) * 35;
+        const rotationY = angle + Math.PI;
+        return (
+          <EducationBuilding 
+            key={edu.id || index} 
+            position={[x, 0, z]} 
+            rotation={[0, rotationY, 0]} 
+            color={edu.color || "#ff8c00"} 
+            name={edu.institution || "Institution"} 
+            type={edu.type || "SCHOOL"} 
+          />
+        );
+      })}
       {/* Flying Traffic */}
       <HoverCar speed={0.4} color="#00f3ff" radiusX={16} radiusZ={12} yOffset={4} phase={0} />
       <HoverCar speed={0.5} color="#ff0055" radiusX={12} radiusZ={16} yOffset={6} phase={Math.PI / 2} reverse={true} />
@@ -1013,7 +1026,7 @@ function SceneController({ projects, experiences, skills, selectedProjectId, onS
 // MAIN COMPONENT
 // ==========================================
 
-export default function UnifiedCity({ projects = [], experiences = [], skills = [] }: { projects?: any[], experiences?: any[], skills?: any[] }) {
+export default function UnifiedCity({ projects = [], experiences = [], skills = [], education = [] }: { projects?: any[], experiences?: any[], skills?: any[], education?: any[] }) {
   const [activeExp, setActiveExp] = useState<any | null>(null);
   const [activeColor, setActiveColor] = useState(COLORS[0]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -1105,6 +1118,7 @@ export default function UnifiedCity({ projects = [], experiences = [], skills = 
           projects={projects} 
           experiences={experiences} 
           skills={skills}
+          education={education}
           onActiveExpChange={handleActiveChange}
           selectedProjectId={selectedProjectId}
           onSelectProject={handleSelectProject}
