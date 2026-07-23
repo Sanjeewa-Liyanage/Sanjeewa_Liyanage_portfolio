@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Terminal, X, Save, Plus, Trash2 } from 'lucide-react';
+import { Terminal, X, Save, Plus, Trash2, Upload, Download } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 export default function AdminOverlay() {
@@ -121,14 +121,59 @@ export default function AdminOverlay() {
                 <div className="space-y-6">
                   <div className="flex justify-between items-center mb-2">
                     <h3 className="text-neon-emerald">JSON_DATA_EDITOR</h3>
-                    <button
-                      onClick={handleSave}
-                      disabled={isSaving}
-                      className="flex items-center gap-2 px-4 py-2 bg-neon-cyan/20 text-neon-cyan border border-neon-cyan/50 rounded hover:bg-neon-cyan/30 transition-colors disabled:opacity-50"
-                    >
-                      <Save size={16} />
-                      {isSaving ? 'SAVING...' : 'COMMIT CHANGES'}
-                    </button>
+                    <div className="flex gap-2">
+                      <input
+                        type="file"
+                        accept=".json"
+                        id="json-upload"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            const reader = new FileReader();
+                            reader.onload = (e) => {
+                              try {
+                                const json = JSON.parse(e.target?.result as string);
+                                setPortfolioData(json);
+                              } catch (err) {
+                                alert('Invalid JSON file');
+                              }
+                            };
+                            reader.readAsText(file);
+                          }
+                        }}
+                      />
+                      <button
+                        onClick={() => document.getElementById('json-upload')?.click()}
+                        className="flex items-center gap-2 px-4 py-2 bg-neon-cyan/10 text-neon-cyan border border-neon-cyan/50 rounded hover:bg-neon-cyan/20 transition-colors"
+                      >
+                        <Upload size={16} />
+                        UPLOAD JSON
+                      </button>
+                      <button
+                        onClick={() => {
+                          const blob = new Blob([JSON.stringify(portfolioData, null, 2)], { type: 'application/json' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = 'portfolio.json';
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="flex items-center gap-2 px-4 py-2 bg-neon-cyan/10 text-neon-cyan border border-neon-cyan/50 rounded hover:bg-neon-cyan/20 transition-colors"
+                      >
+                        <Download size={16} />
+                        DOWNLOAD JSON
+                      </button>
+                      <button
+                        onClick={handleSave}
+                        disabled={isSaving}
+                        className="flex items-center gap-2 px-4 py-2 bg-neon-cyan/20 text-neon-cyan border border-neon-cyan/50 rounded hover:bg-neon-cyan/30 transition-colors disabled:opacity-50"
+                      >
+                        <Save size={16} />
+                        {isSaving ? 'SAVING...' : 'COMMIT CHANGES'}
+                      </button>
+                    </div>
                   </div>
 
                   {portfolioData && (

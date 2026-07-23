@@ -8,15 +8,7 @@
     "github": "https://github.com/Sanjeewa-Liyanage",
     "linkedin": "https://lk.linkedin.com/in/sanjeewa-prabath-liyanage",
     "about": "A passionate full-stack developer from Sri Lanka. I enjoy exploring new places and capturing the moments in my free time!",
-    "education": [
-      {
-        "id": "edu3",
-        "institution": "Uva Wellassa University of Sri Lanka",
-        "type": "UNIVERSITY",
-        "color": "#e3c516",
-        "year": "2022 - Present"
-      }
-    ]
+    "education": []
   },
   "skills": [
     {
@@ -248,7 +240,7 @@
       ]
     },
     {
-      "id": "e1",
+      "id": "e2",
       "timestamp": "2023-2024",
       "organization": "Web Wizards",
       "role": "Full-Stack Developer",

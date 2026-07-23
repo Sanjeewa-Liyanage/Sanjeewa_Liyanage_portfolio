@@ -57,22 +57,28 @@ interface Profile {
 
 function TypingText({ text, speed = 45 }: { text: string; speed?: number }) {
   const [displayed, setDisplayed] = useState('');
-  const [idx, setIdx] = useState(0);
 
   useEffect(() => {
-    if (idx < text.length) {
-      const t = setTimeout(() => {
-        setDisplayed(prev => prev + text[idx]);
-        setIdx(i => i + 1);
-      }, speed);
-      return () => clearTimeout(t);
-    }
-  }, [idx, text, speed]);
+    let currentIdx = 0;
+    let currentText = '';
+    
+    const t = setInterval(() => {
+      if (currentIdx < text.length) {
+        currentText += text.charAt(currentIdx);
+        setDisplayed(currentText);
+        currentIdx++;
+      } else {
+        clearInterval(t);
+      }
+    }, speed);
+
+    return () => clearInterval(t);
+  }, [text, speed]);
 
   return (
     <span>
       {displayed}
-      {idx < text.length && (
+      {displayed.length < text.length && (
         <span className="inline-block w-0.5 h-4 bg-neon-cyan ml-0.5 animate-pulse" />
       )}
     </span>
