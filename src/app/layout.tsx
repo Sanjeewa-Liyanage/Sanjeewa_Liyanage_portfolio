@@ -52,6 +52,9 @@ export const metadata: Metadata = {
   },
   alternates: {
     canonical: "https://sanjeewa-liyanage.netlify.app/"
+  },
+  verification: {
+    google: "ww4_nUKEpfUBEbA7Ca5gW4Y67TJfnfJv7xbm3w0ERtg",
   }
 };
 
