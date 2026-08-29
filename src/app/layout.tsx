@@ -15,8 +15,44 @@ const geistMono = Geist_Mono({
 import AdminOverlay from "@/components/AdminOverlay";
 
 export const metadata: Metadata = {
-  title: "Sanjeewa Liyanage | Backend Architect",
-  description: "Interactive 3D System Architecture Portfolio of Sanjeewa Liyanage, Backend Software Engineer.",
+  metadataBase: new URL("https://sanjeewa-liyanage.netlify.app/"),
+  title: {
+    default: "Sanjeewa Liyanage | Prabath Sanjeewa | Full Stack Developer",
+    template: "%s | Sanjeewa Liyanage"
+  },
+  description: "Portfolio of Sanjeewa Liyanage (Prabath Sanjeewa Liyanage). Full-Stack Developer and IT undergraduate at Uva Wellassa University. Experienced at UnicusX, Web Wizards, and CSI Dev Team. Creator of The Maths Class LMS and Stock Analyzing Python Model.",
+  keywords: [
+    "Sanjeewa Liyanage", 
+    "Prabath Sanjeewa", 
+    "Prabath Liyanage", 
+    "Prabath Sanjeewa Liyanage", 
+    "The Maths Class", 
+    "Full Stack Developer Sri Lanka",
+    "Uva Wellassa University of Sri Lanka",
+    "Esoft Metro College Jaela",
+    "UnicusX Private Limited",
+    "Web Wizards",
+    "MCS Computer Systems",
+    "CSI Dev Team"
+  ],
+  authors: [{ name: "Sanjeewa Liyanage", url: "https://sanjeewa-liyanage.netlify.app/" }],
+  creator: "Sanjeewa Liyanage",
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: "https://sanjeewa-liyanage.netlify.app/",
+    title: "Sanjeewa Liyanage (Prabath Sanjeewa) | Full Stack Developer",
+    description: "Portfolio of Sanjeewa Liyanage. Full-Stack Developer and IT undergraduate at Uva Wellassa University of Sri Lanka.",
+    siteName: "Sanjeewa Liyanage Portfolio",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Sanjeewa Liyanage (Prabath Sanjeewa) | Full Stack Developer",
+    description: "Portfolio of Sanjeewa Liyanage. Full-Stack Developer and IT undergraduate at Uva Wellassa University of Sri Lanka.",
+  },
+  alternates: {
+    canonical: "https://sanjeewa-liyanage.netlify.app/"
+  }
 };
 
 export default function RootLayout({

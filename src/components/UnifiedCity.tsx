@@ -21,14 +21,14 @@ function CityGrid() {
     if (meshRef.current) {
       let i = 0;
       let attempts = 0;
-      const targetBuildings = 35; // Added 10 more buildings
+      const targetBuildings = 45; // Added 10 more buildings as requested
 
       while (i < targetBuildings && attempts < 1000) {
         attempts++;
         const angle = Math.random() * Math.PI * 2;
         
-        // ~35% chance to place inside, ~65% chance to place outside
-        const isInside = Math.random() > 0.65;
+        // ~15% chance to place inside, ~85% chance to place outside
+        const isInside = Math.random() > 0.85;
         const radius = isInside 
           ? 10 + Math.random() * 9   // Inside the track (radius 10 to 19)
           : 50 + Math.random() * 15; // Far outside (radius 50 to 65) to avoid power plants
@@ -49,7 +49,7 @@ function CityGrid() {
   }, [dummy]);
 
   return (
-    <instancedMesh ref={meshRef} args={[undefined, undefined, 25]} frustumCulled={false}>
+    <instancedMesh ref={meshRef} args={[undefined, undefined, 50]} frustumCulled={false}>
       <boxGeometry args={[1, 1, 1]} />
       <meshStandardMaterial color="#050510" roughness={0.2} metalness={0.9} />
     </instancedMesh>
@@ -1023,6 +1023,103 @@ function SceneController({ projects, experiences, skills, education, selectedPro
 }
 
 // ==========================================
+// CELESTIAL BODIES & SPACESHIP
+// ==========================================
+
+function Moon() {
+  return (
+    <group position={[-70, 50, -100]}>
+      <mesh>
+        <sphereGeometry args={[12, 32, 32]} />
+        <meshStandardMaterial color="#fffbe6" emissive="#fffbe6" emissiveIntensity={0.1} roughness={0.8} />
+      </mesh>
+      {/* Glow */}
+      <mesh>
+        <sphereGeometry args={[12.8, 32, 32]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.05} />
+      </mesh>
+      <pointLight color="#a3ccff" intensity={1} distance={300} decay={1.5} />
+    </group>
+  );
+}
+
+function Saturn() {
+  const ringRef = useRef<THREE.Mesh>(null);
+  useFrame(() => {
+    if (ringRef.current) {
+      ringRef.current.rotation.z += 0.002;
+    }
+  });
+
+  return (
+    <group position={[90, 60, -80]} rotation={[0.4, -0.2, 0.3]}>
+      <mesh>
+        <sphereGeometry args={[10, 32, 32]} />
+        <meshStandardMaterial color="#f0d5a3" roughness={0.6} />
+      </mesh>
+      {/* Rings */}
+      <mesh ref={ringRef} rotation={[-Math.PI / 2.2, 0, 0]}>
+        <ringGeometry args={[14, 22, 64]} />
+        <meshStandardMaterial color="#d4b48c" side={THREE.DoubleSide} transparent opacity={0.8} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2.2, 0, 0]}>
+        <ringGeometry args={[23, 24, 64]} />
+        <meshStandardMaterial color="#f0d5a3" side={THREE.DoubleSide} transparent opacity={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
+function Spaceship() {
+  const shipRef = useRef<THREE.Group>(null);
+  
+  useFrame((state) => {
+    if (shipRef.current) {
+      const time = state.clock.getElapsedTime();
+      // Orbit around the city
+      const radius = 65;
+      const speed = 0.15;
+      shipRef.current.position.x = Math.sin(time * speed) * radius;
+      shipRef.current.position.z = Math.cos(time * speed) * radius;
+      // Hover up and down
+      shipRef.current.position.y = 40 + Math.sin(time * 1.5) * 5;
+      
+      // Rotate to face travel direction
+      shipRef.current.rotation.y = (time * speed) + Math.PI / 2;
+      
+      // Tilt slightly based on movement
+      shipRef.current.rotation.z = Math.sin(time * speed * 2) * 0.15;
+    }
+  });
+
+  return (
+    <group ref={shipRef}>
+      {/* Main saucer */}
+      <mesh scale={[1, 0.25, 1]}>
+        <sphereGeometry args={[3.5, 32, 32]} />
+        <meshStandardMaterial color="#111" metalness={0.9} roughness={0.2} />
+        <Edges color="#00f3ff" opacity={0.6} transparent />
+      </mesh>
+      
+      {/* Dome */}
+      <mesh position={[0, 0.6, 0]}>
+        <sphereGeometry args={[1.5, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <meshBasicMaterial color="#00f3ff" transparent opacity={0.6} />
+      </mesh>
+
+      {/* Core light */}
+      <mesh position={[0, -0.9, 0]}>
+        <cylinderGeometry args={[1, 1, 0.2, 16]} />
+        <meshBasicMaterial color="#ff0055" />
+      </mesh>
+      
+      {/* Downward light effect */}
+      <pointLight position={[0, -1, 0]} color="#00f3ff" intensity={2} distance={30} decay={2} />
+    </group>
+  );
+}
+
+// ==========================================
 // MAIN COMPONENT
 // ==========================================
 
@@ -1111,8 +1208,13 @@ export default function UnifiedCity({ projects = [], experiences = [], skills = 
 
       <Canvas camera={{ position: [0, 20, 45], fov: 50 }}>
         <color attach="background" args={['#020205']} />
-        <fog attach="fog" args={['#020205', 20, 120]} />
+        <fog attach="fog" args={['#020205', 30, 200]} />
         <Stars radius={100} depth={50} count={5000} factor={4} saturation={1} fade speed={0.5} />
+        
+        {/* Sky Elements */}
+        <Moon />
+        <Saturn />
+        <Spaceship />
         
         <SceneController 
           projects={projects} 

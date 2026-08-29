@@ -16,8 +16,75 @@ export default async function Home() {
     );
   }
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Person",
+    "name": "Sanjeewa Liyanage",
+    "alternateName": ["Prabath Sanjeewa", "Prabath Liyanage", "Prabath Sanjeewa Liyanage"],
+    "jobTitle": "Full-Stack Developer",
+    "url": "https://sanjeewa-liyanage.netlify.app/",
+    "alumniOf": [
+      {
+        "@type": "CollegeOrUniversity",
+        "name": "Uva Wellassa University of Sri Lanka"
+      },
+      {
+        "@type": "CollegeOrUniversity",
+        "name": "Esoft Metro College Jaela"
+      }
+    ],
+    "worksFor": [
+      {
+        "@type": "Organization",
+        "name": "UnicusX Private Limited"
+      },
+      {
+        "@type": "Organization",
+        "name": "Web Wizards"
+      },
+      {
+        "@type": "Organization",
+        "name": "CSI Dev Team"
+      },
+      {
+        "@type": "Organization",
+        "name": "MCS Computer Systems"
+      }
+    ],
+    "makesOffer": [
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "SoftwareApplication",
+          "name": "The Maths Class",
+          "applicationCategory": "EducationalApplication"
+        }
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "SoftwareApplication",
+          "name": "Stock Analyzing Python Model",
+          "applicationCategory": "FinanceApplication"
+        }
+      },
+      {
+        "@type": "Offer",
+        "itemOffered": {
+          "@type": "SoftwareApplication",
+          "name": "Fixpoint",
+          "applicationCategory": "BusinessApplication"
+        }
+      }
+    ]
+  };
+
   return (
     <main className="min-h-screen p-4 md:p-8 max-w-[1600px] w-full mx-auto space-y-16">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       {/* HEADER */}
       <header className="flex items-center justify-between py-4 border-b border-white/10">
         <div className="flex flex-col">
