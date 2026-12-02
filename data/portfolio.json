@@ -29,11 +29,94 @@
   },
   "skills": [
     {
-      "id": "s1784653128672",
-      "name": "Kotlin",
+      "id": "s1796250379829",
+      "name": "Netlify",
+      "category": "Other",
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796250361732",
+      "name": "Supabase",
+      "category": "Other",
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796250337890",
+      "name": "Firebase",
+      "category": "Other",
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796250327874",
+      "name": "REST API",
+      "category": "Other",
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796250319100",
+      "name": "Postman",
+      "category": "Other",
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796250277399",
+      "name": "NginX",
+      "category": "DevOps",
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796250253238",
+      "name": "GitHub",
+      "category": "DevOps",
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796250223409",
+      "name": "Docker",
+      "category": "DevOps",
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796250194910",
+      "name": "Oracle Cloud",
+      "category": "DevOps",
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796249869839",
+      "name": "Dart",
       "category": "Languages",
-      "status": "HEALTHY",
-      "metrics": "Usage: Low"
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796249859027",
+      "name": "C",
+      "category": "Languages",
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796249835515",
+      "name": "Python",
+      "category": "Languages",
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796249785365",
+      "name": "php",
+      "category": "Languages",
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796249771584",
+      "name": "React Native",
+      "category": "Frontend",
+      "level": "Intermediate"
+    },
+    {
+      "id": "s1796249763098",
+      "name": "Flutter",
+      "category": "Frontend",
+      "level": "Intermediate"
     },
     {
       "id": "s1784652829716",
@@ -177,6 +260,42 @@
     }
   ],
   "projects": [
+    {
+      "id": "p1796251446348",
+      "title": "IMPETUS - International Research Conference Web",
+      "description": "A professional research conference website for UWU and IEEE UWU SB, providing conference information, submissions, schedules, speakers, and event updates. The website is developed and maintained by the CSI Dev Team at UWU.",
+      "architecture": "A client-server web application built to showcase conference information and support academic event management. It includes responsive public pages and administrative features for updating conference details, managing publications, and organizing event activities.",
+      "techStack": [
+        "Next.js",
+        "MySQL",
+        "SpringBoot",
+        "Java",
+        "Docker"
+      ],
+      "githubUrl": "",
+      "method": "GET",
+      "endpoint": "/api/v1/new/IMPETUS",
+      "status": "completed",
+      "type": "project",
+      "demoUrl": "https://impetus.uwu.ac.lk/"
+    },
+    {
+      "id": "p1796250405803",
+      "title": "ITMS – University Industry Training Management System",
+      "description": "A university internship tracking platform that connects students, academic staff, and industry partners to support internship coordination and progress monitoring. The project is managed by the CSI Dev Team at UWU.",
+      "architecture": "A client-server web application that supports internship tracking through role-based dashboards and digital workflows. It includes tools for industry coordinators and supervisors to manage placements and provide feedback.",
+      "techStack": [
+        "React - Vite",
+        "Laravel",
+        "MySQL",
+        "Docker"
+      ],
+      "githubUrl": "",
+      "method": "GET",
+      "endpoint": "/api/v1/new/ITMS",
+      "status": "completed",
+      "type": "project"
+    },
     {
       "id": "p1784820457618",
       "title": "Stock Analyzing Python Model",
