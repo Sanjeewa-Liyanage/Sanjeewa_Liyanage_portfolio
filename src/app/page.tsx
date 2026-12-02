@@ -1,4 +1,4 @@
-import UnifiedCity from '@/components/UnifiedCity';
+import CyberMetropolis from '@/components/CyberMetropolis';
 import ProfileCard from '@/components/ProfileCard';
 import ApiTester from '@/components/ApiTester';
 import { getPortfolioData } from '@/lib/storage';
@@ -113,7 +113,7 @@ export default async function Home() {
           <span><span className="text-neon-cyan">#</span> CYBER_METROPOLIS</span>
           <span className="text-xs text-neon-emerald/50 animate-pulse">SYSTEM_OPTIMIZED</span>
         </h2>
-        <UnifiedCity projects={data.projects} experiences={data.experience} skills={data.skills} education={data.profile.education} />
+        <CyberMetropolis projects={data.projects} experiences={data.experience} skills={data.skills} education={data.profile.education} />
       </section>
 
       {/* CONTACT SECTION */}

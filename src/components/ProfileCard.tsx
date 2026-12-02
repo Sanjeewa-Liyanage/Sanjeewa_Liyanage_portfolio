@@ -116,6 +116,7 @@ export default function ProfileCard({ profile }: { profile: Profile }) {
                 src="/sanjeewa_pro.png"
                 alt={profile.name}
                 fill
+                sizes="264px"
                 className="object-cover object-top scale-[1.25]"
                 priority
               />

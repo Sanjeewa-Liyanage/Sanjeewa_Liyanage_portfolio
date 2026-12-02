@@ -2,12 +2,59 @@
 
 import { useRef, useState, useMemo, useEffect, useCallback } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Box, Html, Stars, Text, CameraControls, Line, Edges } from '@react-three/drei';
+import { Box, Html, Stars, Text, CameraControls, Line, Edges } from '@react-three/drei';
 import { EffectComposer, Bloom, Noise, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
-import { GitBranch, ExternalLink, X, ChevronLeft } from 'lucide-react';
+import {
+  Briefcase,
+  ChevronLeft,
+  Cpu,
+  ExternalLink,
+  GitBranch,
+  Map as MapIcon,
+  MessageSquare,
+  Pause,
+  Play,
+  Radio,
+  Search,
+  SkipForward,
+  X,
+  Zap,
+} from 'lucide-react';
 
 const COLORS = ['#00f3ff', '#ff0055', '#00ff9d', '#ffb300', '#b829ff'];
+
+const TOUR_STEPS = [
+  {
+    eyebrow: 'CITY BOOT SEQUENCE',
+    title: 'Cyber Metropolis',
+    description: 'A living map of projects, experience, education, and technical systems.',
+  },
+  {
+    eyebrow: 'MISSION 01 // PROJECT CORE',
+    title: 'Built systems, not mock concepts',
+    description: 'The central district contains completed products, active builds, and ongoing research.',
+  },
+  {
+    eyebrow: 'MISSION 02 // CAREER TRANSIT',
+    title: 'Experience moves around the city',
+    description: 'The transit ring connects each organization and follows the career timeline.',
+  },
+  {
+    eyebrow: 'MISSION 03 // POWER GRID',
+    title: 'Skills power real projects',
+    description: 'Selecting a technology energizes every project that uses it.',
+  },
+  {
+    eyebrow: 'MISSION COMPLETE',
+    title: 'Open a communication channel',
+    description: 'Continue exploring freely or transmit a message from the contact terminal.',
+  },
+] as const;
+
+function normalizeTechnology(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
 
 // ==========================================
 // HERO SCENE ELEMENTS
@@ -305,7 +352,7 @@ function ProjectHUD({ project, color, onSelect, isSelected }: any) {
   );
 }
 
-function ProjectBuilding({ project, position, color, onSelect, isSelected }: any) {
+function ProjectBuilding({ project, position, color, onSelect, isSelected, isRelated = false }: any) {
   const [hovered, setHovered] = useState(false);
   const meshRef = useRef<THREE.Mesh>(null);
   const glowRef = useRef<THREE.Mesh>(null);
@@ -328,7 +375,7 @@ function ProjectBuilding({ project, position, color, onSelect, isSelected }: any
         <meshStandardMaterial
           color={color}
           emissive={color}
-          emissiveIntensity={hovered || isSelected ? 3 : 0.8}
+          emissiveIntensity={hovered || isSelected ? 3 : isRelated ? 2.2 : 0.8}
           metalness={0.8}
           roughness={0.2}
           wireframe={isSelected}
@@ -336,8 +383,9 @@ function ProjectBuilding({ project, position, color, onSelect, isSelected }: any
       </Box>
       <mesh ref={glowRef} position={[0, 2, 0]}>
         <cylinderGeometry args={[1.3, 1.3, 5, 8]} />
-        <meshBasicMaterial color={color} transparent opacity={hovered ? 0.4 : 0.1} wireframe />
+        <meshBasicMaterial color={color} transparent opacity={hovered || isRelated ? 0.4 : 0.1} wireframe />
       </mesh>
+      {isRelated && <pointLight position={[0, 4, 0]} color={color} intensity={3} distance={12} />}
       <ProjectHUD project={project} color={color} onSelect={onSelect} isSelected={isSelected} />
     </group>
   );
@@ -506,7 +554,7 @@ function PowerStation({ position, color, category, robotsCount = 3, subStations 
   );
 }
 
-function PowerGridLine({ start, end, color }: { start: [number, number, number], end: [number, number, number], color: string }) {
+function PowerGridLine({ start, end, color, isActive = false }: { start: [number, number, number], end: [number, number, number], color: string, isActive?: boolean }) {
   const points = useMemo(() => [
     new THREE.Vector3(...start),
     new THREE.Vector3(start[0], start[1], end[2]),
@@ -519,10 +567,10 @@ function PowerGridLine({ start, end, color }: { start: [number, number, number],
       lineRef.current.material.dashOffset -= delta;
     }
   });
-  return <Line ref={lineRef} points={points} color={color} lineWidth={2} opacity={0.3} transparent dashed dashSize={0.5} gapSize={0.5} />;
+  return <Line ref={lineRef} points={points} color={isActive ? '#ffffff' : color} lineWidth={isActive ? 4 : 2} opacity={isActive ? 1 : 0.3} transparent dashed dashSize={0.5} gapSize={0.5} />;
 }
 
-function ConstructionBuilding({ project, position, color, onSelect, isSelected }: any) {
+function ConstructionBuilding({ project, position, color, onSelect, isSelected, isRelated = false }: any) {
   const [hovered, setHovered] = useState(false);
   const groupRef = useRef<THREE.Group>(null);
   const craneRef = useRef<THREE.Group>(null);
@@ -546,7 +594,7 @@ function ConstructionBuilding({ project, position, color, onSelect, isSelected }
         </mesh>
         <mesh position={[0, 3, 0]}>
           <boxGeometry args={[1.6, 2, 1.6]} />
-          <meshBasicMaterial color={color} wireframe transparent opacity={hovered || isSelected ? 0.8 : 0.4} />
+          <meshBasicMaterial color={color} wireframe transparent opacity={hovered || isSelected || isRelated ? 0.9 : 0.4} />
         </mesh>
         <group ref={craneRef} position={[0.6, 4, 0]}>
           <mesh position={[0, 0.5, 0]}>
@@ -570,12 +618,13 @@ function ConstructionBuilding({ project, position, color, onSelect, isSelected }
         <WorkerRobot position={[-0.9, 2, 0]} color={color} phase={1.5} />
         <WorkerRobot position={[0, 4.1, 0.5]} color={color} phase={3} />
       </group>
+      {isRelated && <pointLight position={[0, 4, 0]} color={color} intensity={3} distance={12} />}
       <ProjectHUD project={project} color={color} onSelect={onSelect} isSelected={isSelected} />
     </group>
   );
 }
 
-function ResearchLab({ project, position, color, onSelect, isSelected, isOngoing = false }: any) {
+function ResearchLab({ project, position, color, onSelect, isSelected, isOngoing = false, isRelated = false }: any) {
   const [hovered, setHovered] = useState(false);
   const groupRef = useRef<THREE.Group>(null);
   const ringRef = useRef<THREE.Mesh>(null);
@@ -615,7 +664,7 @@ function ResearchLab({ project, position, color, onSelect, isSelected, isOngoing
         ) : (
           <mesh position={[0, 1, 0]}>
             <sphereGeometry args={[1.4, 16, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
-            <meshPhysicalMaterial color="#fff" transparent opacity={0.3} roughness={0} metalness={0.1} transmission={0.9} ior={1.5} emissive={color} emissiveIntensity={hovered || isSelected ? 1 : 0.2} />
+            <meshPhysicalMaterial color="#fff" transparent opacity={0.3} roughness={0} metalness={0.1} transmission={0.9} ior={1.5} emissive={color} emissiveIntensity={hovered || isSelected ? 1 : isRelated ? 0.8 : 0.2} />
           </mesh>
         )}
 
@@ -653,6 +702,7 @@ function ResearchLab({ project, position, color, onSelect, isSelected, isOngoing
           </>
         )}
       </group>
+      {isRelated && <pointLight position={[0, 3, 0]} color={color} intensity={3} distance={12} />}
       <ProjectHUD project={project} color={color} onSelect={onSelect} isSelected={isSelected} />
     </group>
   );
@@ -772,7 +822,7 @@ function TeslaTower({ color = "#00f3ff" }: { color?: string }) {
 // UNIFIED SCENE CONTROLLER
 // ==========================================
 
-function SceneController({ projects, experiences, skills, education, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange }: any) {
+function SceneController({ projects, experiences, skills, education, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange, tourExperienceIndex, quality, reducedMotion }: any) {
   const controlsRef = useRef<CameraControls>(null);
   
   const [currentIndex, setCurrentIndex] = useState(-1);
@@ -780,7 +830,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
   
   const stateRef = useRef({ targetIndex: 0, isMoving: true, waitTimer: 0, currentAngle: 0, totalRotations: 0 });
 
-  const activeColorIndex = Math.max(0, currentIndex === -1 ? stateRef.current.targetIndex : currentIndex) % COLORS.length;
+  const activeColorIndex = Math.max(0, currentIndex) % COLORS.length;
   const activeColor = COLORS[activeColorIndex];
 
   // Map Projects to center circle (radius = 7)
@@ -822,7 +872,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
         
         const subStations = catSkills.map((skill: any, sIdx: number) => {
           const subAngle = angle + ((sIdx - (catSkills.length - 1) / 2) * 0.12);
-          const subRadius = radius - 10 + Math.random() * 3; 
+          const subRadius = radius - 10 + ((sIdx * 37 + index * 13) % 3);
           return {
             skill,
             position: [Math.sin(subAngle) * subRadius, 0, Math.cos(subAngle) * subRadius]
@@ -835,12 +885,25 @@ function SceneController({ projects, experiences, skills, education, selectedPro
     return grid;
   }, [skills]);
 
+  const relatedProjectIds = useMemo(() => {
+    if (!selectedSkillId) return new Set<string>();
+    const selectedSkill = skills.find((skill: any) => skill.id === selectedSkillId);
+    if (!selectedSkill) return new Set<string>();
+
+    const skillKey = normalizeTechnology(selectedSkill.name);
+    return new Set<string>(
+      projects
+        .filter((project: any) => project.techStack?.some((technology: string) => normalizeTechnology(technology) === skillKey))
+        .map((project: any) => project.id),
+    );
+  }, [projects, selectedSkillId, skills]);
+
   // Handle free camera focusing on projects or skills when clicked
   useEffect(() => {
     if (controlsRef.current) {
       if (selectedProjectId) {
         const [x, y, z] = projectPositions[selectedProjectId];
-        controlsRef.current.setLookAt(x - 6, 5, z + 8, x, 3, z, true);
+        controlsRef.current.setLookAt(x - 6, 5, z + 8, x, 3, z, !reducedMotion);
       } else if (selectedSkillId) {
         let foundPos: [number, number, number] | null = null;
         for (const station of powerGrid as any[]) {
@@ -854,7 +917,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
         }
         if (foundPos) {
           const [x, y, z] = foundPos;
-          controlsRef.current.setLookAt(x - 5, 6, z + 6, x, 1, z, true);
+          controlsRef.current.setLookAt(x - 5, 6, z + 6, x, 1, z, !reducedMotion);
         }
       } else if (selectedStationCategory) {
         let foundPos: [number, number, number] | null = null;
@@ -866,13 +929,16 @@ function SceneController({ projects, experiences, skills, education, selectedPro
         }
         if (foundPos) {
           const [x, y, z] = foundPos;
-          controlsRef.current.setLookAt(x - 10, 12, z + 15, x, 4, z, true);
+          controlsRef.current.setLookAt(x - 10, 12, z + 15, x, 4, z, !reducedMotion);
         }
+      } else if (tourExperienceIndex !== null && companyPositions[tourExperienceIndex]) {
+        const company = companyPositions[tourExperienceIndex];
+        controlsRef.current.setLookAt(company.x - 9, 9, company.z + 12, company.x, 4, company.z, !reducedMotion);
       } else {
-        controlsRef.current.setLookAt(0, 20, 45, 0, 0, 0, true);
+        controlsRef.current.setLookAt(0, 20, 45, 0, 0, 0, !reducedMotion);
       }
     }
-  }, [selectedProjectId, selectedSkillId, selectedStationCategory, projectPositions, powerGrid]);
+  }, [selectedProjectId, selectedSkillId, selectedStationCategory, projectPositions, powerGrid, tourExperienceIndex, companyPositions, reducedMotion]);
 
   // Sync state to UI
   useEffect(() => {
@@ -884,6 +950,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
   }, [currentIndex, experiences, activeColor, onActiveExpChange]);
 
   useFrame((_, delta) => {
+    if (experiences.length === 0) return;
     const { targetIndex, isMoving, waitTimer, currentAngle, totalRotations } = stateRef.current;
     
     // Target angle calculation
@@ -938,15 +1005,16 @@ function SceneController({ projects, experiences, skills, education, selectedPro
       {/* Center Projects */}
       {projects.map((proj: any, i: number) => {
         const isSelected = selectedProjectId === proj.id;
+        const isRelated = relatedProjectIds.has(proj.id);
         const color = COLORS[i % COLORS.length];
         const position = projectPositions[proj.id];
         
         if (proj.type === 'research') {
-          return <ResearchLab key={proj.id} project={proj} position={position} color={color} isSelected={isSelected} onSelect={onSelectProject} isOngoing={proj.status === 'ongoing'} />;
+          return <ResearchLab key={proj.id} project={proj} position={position} color={color} isSelected={isSelected} isRelated={isRelated} onSelect={onSelectProject} isOngoing={proj.status === 'ongoing'} />;
         } else if (proj.status === 'ongoing') {
-          return <ConstructionBuilding key={proj.id} project={proj} position={position} color={color} isSelected={isSelected} onSelect={onSelectProject} />;
+          return <ConstructionBuilding key={proj.id} project={proj} position={position} color={color} isSelected={isSelected} isRelated={isRelated} onSelect={onSelectProject} />;
         } else {
-          return <ProjectBuilding key={proj.id} project={proj} position={position} color={color} isSelected={isSelected} onSelect={onSelectProject} />;
+          return <ProjectBuilding key={proj.id} project={proj} position={position} color={color} isSelected={isSelected} isRelated={isRelated} onSelect={onSelectProject} />;
         }
       })}
 
@@ -985,9 +1053,13 @@ function SceneController({ projects, experiences, skills, education, selectedPro
       {/* Flying Traffic */}
       <HoverCar speed={0.4} color="#00f3ff" radiusX={16} radiusZ={12} yOffset={4} phase={0} />
       <HoverCar speed={0.5} color="#ff0055" radiusX={12} radiusZ={16} yOffset={6} phase={Math.PI / 2} reverse={true} />
-      <HoverCar speed={0.3} color="#00ff9d" radiusX={40} radiusZ={30} yOffset={8} phase={Math.PI} />
-      <HoverCar speed={0.45} color="#ffb300" radiusX={35} radiusZ={45} yOffset={10} phase={Math.PI * 1.5} reverse={true} />
-      <HoverCar speed={0.35} color="#b829ff" radiusX={50} radiusZ={50} yOffset={12} phase={Math.PI / 4} />
+      {quality === 'high' && (
+        <>
+          <HoverCar speed={0.3} color="#00ff9d" radiusX={40} radiusZ={30} yOffset={8} phase={Math.PI} />
+          <HoverCar speed={0.45} color="#ffb300" radiusX={35} radiusZ={45} yOffset={10} phase={Math.PI * 1.5} reverse={true} />
+          <HoverCar speed={0.35} color="#b829ff" radiusX={50} radiusZ={50} yOffset={12} phase={Math.PI / 4} />
+        </>
+      )}
 
       {/* Power Grid (Skills) */}
       {powerGrid.map((station: any, i: number) => (
@@ -1002,7 +1074,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
             onSelect={onSelectStation}
             onSelectSkill={onSelectSkill}
           />
-          <PowerGridLine start={[station.position[0], 0.1, station.position[2]]} end={[0, 12, 0]} color={station.color} />
+          <PowerGridLine start={[station.position[0], 0.1, station.position[2]]} end={[0, 12, 0]} color={station.color} isActive={selectedStationCategory === station.category || station.subStations.some((sub: any) => sub.skill.id === selectedSkillId)} />
           
           {station.subStations.map((sub: any) => (
             <group key={`sub-${sub.skill.id}`}>
@@ -1013,7 +1085,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
                 isSelected={selectedSkillId === sub.skill.id}
                 onSelect={onSelectSkill}
               />
-              <PowerGridLine start={[sub.position[0], 0.1, sub.position[2]]} end={[station.position[0], 0.1, station.position[2]]} color={station.color} />
+              <PowerGridLine start={[sub.position[0], 0.1, sub.position[2]]} end={[station.position[0], 0.1, station.position[2]]} color={station.color} isActive={selectedSkillId === sub.skill.id} />
             </group>
           ))}
         </group>
@@ -1123,12 +1195,36 @@ function Spaceship() {
 // MAIN COMPONENT
 // ==========================================
 
-export default function UnifiedCity({ projects = [], experiences = [], skills = [], education = [] }: { projects?: any[], experiences?: any[], skills?: any[], education?: any[] }) {
+export default function UnifiedCity({
+  projects = [],
+  experiences = [],
+  skills = [],
+  education = [],
+  isActive = true,
+  quality = 'high',
+  reducedMotion = false,
+  initialExperienceMode = 'free',
+}: {
+  projects?: any[],
+  experiences?: any[],
+  skills?: any[],
+  education?: any[],
+  isActive?: boolean,
+  quality?: 'low' | 'high',
+  reducedMotion?: boolean,
+  initialExperienceMode?: 'tour' | 'free',
+}) {
   const [activeExp, setActiveExp] = useState<any | null>(null);
   const [activeColor, setActiveColor] = useState(COLORS[0]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
   const [selectedStationCategory, setSelectedStationCategory] = useState<string | null>(null);
+  const [tourExperienceIndex, setTourExperienceIndex] = useState<number | null>(null);
+  const [experienceMode, setExperienceMode] = useState<'tour' | 'free'>(initialExperienceMode);
+  const [tourStep, setTourStep] = useState(0);
+  const [tourPaused, setTourPaused] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState('');
 
   const handleActiveChange = useCallback((exp: any | null, color: string) => {
     setActiveExp(exp);
@@ -1136,25 +1232,231 @@ export default function UnifiedCity({ projects = [], experiences = [], skills = 
   }, []);
 
   const handleSelectProject = (project: any | null) => {
+    setExperienceMode('free');
+    setTourExperienceIndex(null);
     setSelectedProjectId(project?.id || null);
     if (project) { setSelectedSkillId(null); setSelectedStationCategory(null); }
   };
 
   const handleSelectSkill = (skill: any | null) => {
+    setExperienceMode('free');
+    setTourExperienceIndex(null);
     setSelectedSkillId(skill?.id || null);
     if (skill) { setSelectedProjectId(null); setSelectedStationCategory(null); }
   };
 
   const handleSelectStation = (category: string | null) => {
+    setExperienceMode('free');
+    setTourExperienceIndex(null);
     setSelectedStationCategory(category);
     if (category) { setSelectedProjectId(null); setSelectedSkillId(null); }
   };
 
+  const clearFocus = useCallback(() => {
+    setSelectedProjectId(null);
+    setSelectedSkillId(null);
+    setSelectedStationCategory(null);
+    setTourExperienceIndex(null);
+  }, []);
+
+  const applyTourStep = useCallback((step: number) => {
+    const nextStep = Math.max(0, Math.min(step, TOUR_STEPS.length - 1));
+    clearFocus();
+    setTourStep(nextStep);
+
+    if (nextStep === 1 && projects[0]) {
+      setSelectedProjectId(projects[0].id);
+    } else if (nextStep === 2 && experiences.length > 0) {
+      setTourExperienceIndex(0);
+    } else if (nextStep === 3 && skills[0]) {
+      setSelectedSkillId(skills[0].id);
+    }
+  }, [clearFocus, experiences.length, projects, skills]);
+
+  const startTour = useCallback(() => {
+    applyTourStep(0);
+    setTourPaused(false);
+    setExperienceMode('tour');
+  }, [applyTourStep]);
+
+  const enterFreeExplore = useCallback(() => {
+    clearFocus();
+    setExperienceMode('free');
+  }, [clearFocus]);
+
+  const scrollToSection = useCallback((id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const isTyping = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
+
+      if (event.key === '/' && !isTyping) {
+        event.preventDefault();
+        setCommandOpen(true);
+      }
+
+      if (event.key === 'Escape') {
+        setCommandOpen(false);
+        setCommandQuery('');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (experienceMode !== 'tour' || tourPaused || reducedMotion || tourStep >= TOUR_STEPS.length - 1) return;
+    const timer = window.setTimeout(() => applyTourStep(tourStep + 1), 6500);
+    return () => window.clearTimeout(timer);
+  }, [applyTourStep, experienceMode, reducedMotion, tourPaused, tourStep]);
+
+  const selectedSkill = skills.find((skill: any) => skill.id === selectedSkillId);
+  const relatedProjects = useMemo(() => {
+    if (!selectedSkill) return [];
+    const skillKey = normalizeTechnology(selectedSkill.name);
+    return projects.filter((project: any) => project.techStack?.some((technology: string) => normalizeTechnology(technology) === skillKey));
+  }, [projects, selectedSkill]);
+
+  const runCommand = (action: () => void) => {
+    action();
+    setCommandOpen(false);
+    setCommandQuery('');
+  };
+
+  const commands = [
+    { label: 'Start guided mission', meta: 'tour', icon: <Radio size={16} />, action: startTour },
+    { label: 'Return to city overview', meta: 'overview map', icon: <MapIcon size={16} />, action: enterFreeExplore },
+    { label: 'Inspect project core', meta: 'projects', icon: <Cpu size={16} />, action: () => handleSelectProject(projects[0] || null) },
+    { label: 'Follow career transit', meta: 'experience timeline', icon: <Briefcase size={16} />, action: () => { clearFocus(); setTourExperienceIndex(0); setExperienceMode('free'); } },
+    { label: 'Open skill power grid', meta: 'skills technologies', icon: <Zap size={16} />, action: () => handleSelectSkill(skills[0] || null) },
+    { label: 'Open communication channel', meta: 'contact message', icon: <MessageSquare size={16} />, action: () => { setExperienceMode('free'); scrollToSection('ping'); } },
+    ...projects.map((project: any) => ({
+      label: `Project: ${project.title}`,
+      meta: `project ${project.techStack?.join(' ') || ''}`,
+      icon: <Cpu key={`project-icon-${project.id}`} size={16} />,
+      action: () => handleSelectProject(project),
+    })),
+    ...skills.map((skill: any) => ({
+      label: `Skill: ${skill.name}`,
+      meta: `skill ${skill.category}`,
+      icon: <Zap key={`skill-icon-${skill.id}`} size={16} />,
+      action: () => handleSelectSkill(skill),
+    })),
+  ];
+
+  const normalizedQuery = commandQuery.trim().toLowerCase();
+  const filteredCommands = commands
+    .filter((command) => `${command.label} ${command.meta}`.toLowerCase().includes(normalizedQuery))
+    .slice(0, 8);
+
   return (
-    <div className="w-full h-[80vh] min-h-[600px] relative rounded-xl overflow-hidden glass-panel shadow-[0_0_50px_rgba(0,243,255,0.05)] border border-white/5 bg-[#020205]">
+    <div className="relative h-full min-h-[600px] w-full overflow-hidden bg-[#020205]">
+      <nav aria-label="Cyber city districts" className="absolute left-1/2 top-4 z-[120] hidden -translate-x-1/2 items-center gap-1 rounded-lg border border-white/10 bg-black/70 p-1.5 font-mono text-sm shadow-xl backdrop-blur-md md:flex">
+        <button onClick={enterFreeExplore} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-white/10 hover:text-white">
+          <MapIcon size={15} /> MAP
+        </button>
+        <button onClick={() => handleSelectProject(projects[0] || null)} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-neon-cyan/10 hover:text-neon-cyan">
+          <Cpu size={15} /> CORE
+        </button>
+        <button onClick={() => { clearFocus(); setTourExperienceIndex(0); setExperienceMode('free'); }} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-pink-500/10 hover:text-pink-400">
+          <Briefcase size={15} /> CAREER
+        </button>
+        <button onClick={() => handleSelectSkill(skills[0] || null)} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-emerald-500/10 hover:text-emerald-400">
+          <Zap size={15} /> GRID
+        </button>
+        <button onClick={() => scrollToSection('ping')} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-amber-500/10 hover:text-amber-300">
+          <MessageSquare size={15} /> PING
+        </button>
+      </nav>
+
+      <button
+        onClick={() => setCommandOpen(true)}
+        className="absolute right-4 top-4 z-[130] flex items-center gap-2 rounded-lg border border-white/10 bg-black/70 px-3 py-2 font-mono text-sm text-white/70 backdrop-blur-md transition hover:border-neon-cyan/40 hover:text-neon-cyan"
+        aria-label="Open command navigation"
+      >
+        <Search size={15} /> <span className="hidden sm:inline">COMMAND</span> <kbd className="rounded border border-white/15 px-1.5 py-0.5 text-xs">/</kbd>
+      </button>
+
+      {commandOpen && (
+        <div className="absolute inset-0 z-[500] flex items-start justify-center bg-black/70 p-4 pt-[12vh] backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="City command navigation">
+          <div className="w-full max-w-2xl overflow-hidden rounded-xl border border-neon-cyan/30 bg-[#07070d] shadow-[0_0_50px_rgba(0,243,255,0.12)]">
+            <div className="flex items-center gap-3 border-b border-white/10 px-4">
+              <Search size={18} className="text-neon-cyan" />
+              <input
+                autoFocus
+                value={commandQuery}
+                onChange={(event) => setCommandQuery(event.target.value)}
+                placeholder="Search projects, skills, or city sectors..."
+                className="min-w-0 flex-1 bg-transparent py-4 font-mono text-base text-white outline-none placeholder:text-white/30"
+              />
+              <button onClick={() => setCommandOpen(false)} className="rounded p-2 text-white/50 hover:bg-white/10 hover:text-white" aria-label="Close command navigation">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="max-h-[50vh] overflow-y-auto p-2">
+              {filteredCommands.length > 0 ? filteredCommands.map((command) => (
+                <button
+                  key={command.label}
+                  onClick={() => runCommand(command.action)}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left font-mono text-sm text-gray-300 transition hover:bg-neon-cyan/10 hover:text-white"
+                >
+                  <span className="text-neon-cyan">{command.icon}</span>
+                  <span className="flex-1">{command.label}</span>
+                  <span className="hidden text-xs uppercase text-white/30 sm:block">{command.meta.split(' ')[0]}</span>
+                </button>
+              )) : (
+                <p className="px-3 py-8 text-center font-mono text-sm text-white/40">NO MATCHING CITY COMMAND</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {experienceMode === 'tour' && (
+        <div className="absolute bottom-5 left-1/2 z-[180] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 rounded-xl border border-neon-cyan/30 bg-black/85 p-4 shadow-[0_0_40px_rgba(0,243,255,0.12)] backdrop-blur-md md:p-5">
+          <div className="mb-3 flex items-start justify-between gap-4">
+            <div>
+              <p className="mb-1 font-mono text-xs tracking-[0.18em] text-neon-cyan">{TOUR_STEPS[tourStep].eyebrow}</p>
+              <h3 className="text-lg font-bold text-white md:text-xl">{TOUR_STEPS[tourStep].title}</h3>
+              <p className="mt-1 text-sm leading-relaxed text-gray-300">{TOUR_STEPS[tourStep].description}</p>
+            </div>
+            <button onClick={enterFreeExplore} className="rounded p-2 text-white/50 hover:bg-white/10 hover:text-white" aria-label="Exit guided tour"><X size={18} /></button>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="flex flex-1 gap-1" aria-label={`Tour step ${tourStep + 1} of ${TOUR_STEPS.length}`}>
+              {TOUR_STEPS.map((step, index) => (
+                <button
+                  key={step.eyebrow}
+                  onClick={() => applyTourStep(index)}
+                  className={`h-1.5 flex-1 rounded-full transition ${index <= tourStep ? 'bg-neon-cyan shadow-[0_0_8px_#00f3ff]' : 'bg-white/15'}`}
+                  aria-label={`Go to tour step ${index + 1}`}
+                />
+              ))}
+            </div>
+            {tourStep === TOUR_STEPS.length - 1 ? (
+              <button onClick={() => { setExperienceMode('free'); scrollToSection('ping'); }} className="rounded-md border border-neon-cyan/50 bg-neon-cyan/10 px-3 py-2 font-mono text-xs font-bold text-neon-cyan hover:bg-neon-cyan/20">
+                OPEN CHANNEL
+              </button>
+            ) : (
+              <>
+                <button onClick={() => setTourPaused((paused) => !paused)} className="rounded-md border border-white/10 p-2 text-white/70 hover:bg-white/10 hover:text-white" aria-label={tourPaused ? 'Resume guided tour' : 'Pause guided tour'}>
+                  {tourPaused ? <Play size={16} /> : <Pause size={16} />}
+                </button>
+                <button onClick={() => applyTourStep(tourStep + 1)} className="rounded-md border border-white/10 p-2 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Next guided tour step">
+                  <SkipForward size={16} />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
       
       {/* 2D HUD Overlay for Experience (Left) */}
-      <div className="absolute top-0 left-0 h-full z-10 pointer-events-none flex flex-col justify-between p-6" style={{ width: 340 }}>
+      <div className="pointer-events-none absolute left-0 top-0 z-10 hidden h-full w-[340px] flex-col justify-between p-6 lg:flex">
         <div>
           <div className="flex items-center gap-2 mb-4">
             <div className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: activeColor }} />
@@ -1186,35 +1488,61 @@ export default function UnifiedCity({ projects = [], experiences = [], skills = 
       </div>
 
       {/* Cyber City Overlay (Right) */}
-      <div className="absolute top-4 right-4 z-20 font-mono text-xs text-neon-emerald opacity-70 pointer-events-none text-right">
+      <div className="pointer-events-none absolute right-4 top-16 z-20 hidden text-right font-mono text-xs text-neon-emerald opacity-70 sm:block">
         <p className="animate-pulse flex items-center justify-end gap-2">
           CYBER_METROPOLIS v4.0
           <span className="w-2 h-2 rounded-full bg-neon-emerald inline-block shadow-[0_0_8px_#00ff9d]"></span>
         </p>
         <p className="mt-1">PROJECT_SECTORS: <span className="text-neon-cyan font-bold">{projects.length} ONLINE</span></p>
-        <p className="mt-4 text-gray-400">» CLICK CENTER BUILDINGS FOR PROJECT DATA</p>
-        <p className="text-gray-400">» DRAG TO PAN CAMERA</p>
+        <p className="mt-4 text-gray-400">CLICK BUILDINGS FOR PROJECT DATA</p>
+        <p className="text-gray-400">DRAG TO PAN · SCROLL TO ZOOM</p>
       </div>
 
+      {selectedSkill && (
+        <div className="absolute right-4 top-40 z-[110] hidden w-72 rounded-lg border border-neon-emerald/30 bg-black/80 p-4 font-mono shadow-[0_0_25px_rgba(0,255,157,0.12)] backdrop-blur-md lg:block">
+          <p className="mb-1 text-xs tracking-[0.16em] text-neon-emerald">POWER ROUTE ACTIVE</p>
+          <h3 className="text-base font-bold text-white">{selectedSkill.name}</h3>
+          <p className="mt-2 text-sm leading-relaxed text-gray-400">
+            {relatedProjects.length > 0
+              ? `${relatedProjects.length} connected project${relatedProjects.length === 1 ? '' : 's'} illuminated.`
+              : 'No direct project connection is tagged yet.'}
+          </p>
+          {relatedProjects.length > 0 && (
+            <div className="mt-3 space-y-1.5">
+              {relatedProjects.map((project: any) => (
+                <button key={project.id} onClick={() => handleSelectProject(project)} className="block w-full rounded border border-white/10 bg-white/5 px-2.5 py-2 text-left text-sm text-white/70 transition hover:border-neon-cyan/40 hover:text-neon-cyan">
+                  {project.title}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Return Button Overlay */}
-      <div className={`absolute bottom-8 left-1/2 -translate-x-1/2 z-[200] transition-all duration-500 ${selectedProjectId || selectedSkillId || selectedStationCategory ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10 pointer-events-none'}`}>
+      <div className={`absolute bottom-8 left-1/2 z-[200] -translate-x-1/2 transition-all duration-500 ${experienceMode !== 'tour' && (selectedProjectId || selectedSkillId || selectedStationCategory || tourExperienceIndex !== null) ? 'opacity-100 translate-y-0' : 'pointer-events-none translate-y-10 opacity-0'}`}>
         <button
-          onClick={() => { handleSelectProject(null); handleSelectSkill(null); handleSelectStation(null); }}
+          onClick={enterFreeExplore}
           className="flex items-center gap-2 bg-black/80 border border-neon-cyan text-neon-cyan px-6 py-3 rounded font-mono hover:bg-neon-cyan/20 hover:scale-105 transition-all shadow-[0_0_20px_rgba(0,243,255,0.2)]"
         >
           <ChevronLeft size={16} /> RETURN TO OVERVIEW
         </button>
       </div>
 
-      <Canvas camera={{ position: [0, 20, 45], fov: 50 }}>
+      <Canvas
+        camera={{ position: [0, 20, 45], fov: 50 }}
+        dpr={quality === 'high' ? [1, 1.5] : 1}
+        frameloop={!isActive ? 'never' : reducedMotion ? 'demand' : 'always'}
+        gl={{ antialias: quality === 'high', powerPreference: 'high-performance' }}
+      >
         <color attach="background" args={['#020205']} />
         <fog attach="fog" args={['#020205', 30, 200]} />
-        <Stars radius={100} depth={50} count={5000} factor={4} saturation={1} fade speed={0.5} />
+        <Stars radius={100} depth={50} count={quality === 'high' ? 3000 : 900} factor={4} saturation={1} fade speed={reducedMotion ? 0 : 0.35} />
         
         {/* Sky Elements */}
         <Moon />
-        <Saturn />
-        <Spaceship />
+        {quality === 'high' && <Saturn />}
+        {quality === 'high' && !reducedMotion && <Spaceship />}
         
         <SceneController 
           projects={projects} 
@@ -1228,13 +1556,18 @@ export default function UnifiedCity({ projects = [], experiences = [], skills = 
           onSelectSkill={handleSelectSkill}
           selectedStationCategory={selectedStationCategory}
           onSelectStation={handleSelectStation}
+          tourExperienceIndex={tourExperienceIndex}
+          quality={quality}
+          reducedMotion={reducedMotion}
         />
 
-        <EffectComposer>
-          <Bloom luminanceThreshold={0.2} luminanceSmoothing={0.9} mipmapBlur intensity={1.5} />
-          <Noise opacity={0.035} />
-          <Vignette eskil={false} offset={0.1} darkness={1.2} />
-        </EffectComposer>
+        {quality === 'high' && (
+          <EffectComposer>
+            <Bloom luminanceThreshold={0.2} luminanceSmoothing={0.9} mipmapBlur intensity={1.35} />
+            <Noise opacity={0.025} />
+            <Vignette eskil={false} offset={0.1} darkness={1.2} />
+          </EffectComposer>
+        )}
       </Canvas>
     </div>
   );
