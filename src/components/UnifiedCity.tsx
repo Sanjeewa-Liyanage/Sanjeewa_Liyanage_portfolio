@@ -1,10 +1,12 @@
 'use client';
 
-import { useRef, useState, useMemo, useEffect, useCallback } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { useRef, useState, useMemo, useEffect, useLayoutEffect, useCallback } from 'react';
+import type { MutableRefObject } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Box, Html, Stars, Text, CameraControls, Line, Edges } from '@react-three/drei';
 import { EffectComposer, Bloom, Noise, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
+import type { ContributionSkyline } from '@/lib/github';
 import {
   Briefcase,
   ChevronLeft,
@@ -60,46 +62,431 @@ function normalizeTechnology(value: string) {
 // HERO SCENE ELEMENTS
 // ==========================================
 
-function CityGrid() {
-  const meshRef = useRef<THREE.InstancedMesh>(null);
-  const dummy = useMemo(() => new THREE.Object3D(), []);
+// Deterministic PRNG so the skyline is identical on every visit (no layout jumps).
+function mulberry32(seed: number) {
+  return () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
-  useEffect(() => {
-    if (meshRef.current) {
-      let i = 0;
-      let attempts = 0;
-      const targetBuildings = 45; // Added 10 more buildings as requested
+const SKYLINE_RADIUS = 58;
+const SKYLINE_WEEKS = 52;
 
-      while (i < targetBuildings && attempts < 1000) {
-        attempts++;
-        const angle = Math.random() * Math.PI * 2;
-        
-        // ~15% chance to place inside, ~85% chance to place outside
-        const isInside = Math.random() > 0.85;
-        const radius = isInside 
-          ? 10 + Math.random() * 9   // Inside the track (radius 10 to 19)
-          : 50 + Math.random() * 15; // Far outside (radius 50 to 65) to avoid power plants
+interface SkylineBuilding {
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  height: number;
+  rotationY: number;
+  /** 0..1 - drives how many windows are lit */
+  activity: number;
+  /** 1 for the GitHub ring, 0 for filler towers */
+  kind: number;
+  seed: number;
+}
 
-        const x = Math.sin(angle) * radius;
-        const z = Math.cos(angle) * radius;
+/** Builds the full city skyline: 52 GitHub weeks in a ring plus filler towers. */
+function buildSkyline(weeks: number[] | null): SkylineBuilding[] {
+  const random = mulberry32(1337);
+  const buildings: SkylineBuilding[] = [];
+  const max = weeks ? Math.max(1, ...weeks) : 1;
 
-        const height = Math.random() * 10 + 3;
-        dummy.position.set(x, height / 2, z);
-        dummy.scale.set(1.5 + Math.random(), height, 1.5 + Math.random());
-        dummy.updateMatrix();
-        
-        meshRef.current.setMatrixAt(i++, dummy.matrix);
-      }
-      meshRef.current.instanceMatrix.needsUpdate = true;
-      meshRef.current.count = i;
+  for (let i = 0; i < SKYLINE_WEEKS; i++) {
+    // Newest week sits at the back-centre of the city, facing the default camera.
+    const angle = Math.PI - ((SKYLINE_WEEKS - 1 - i) / SKYLINE_WEEKS) * Math.PI * 2;
+    const value = weeks ? weeks[i] ?? 0 : 0;
+    const normalized = weeks ? Math.sqrt(value / max) : 0.25 + random() * 0.45;
+    if (!weeks) random();
+    buildings.push({
+      x: Math.sin(angle) * SKYLINE_RADIUS,
+      z: Math.cos(angle) * SKYLINE_RADIUS,
+      width: 3,
+      depth: 3,
+      height: 4 + normalized * 22,
+      rotationY: angle,
+      activity: weeks ? (value === 0 ? 0.05 : 0.25 + normalized * 0.75) : normalized,
+      kind: 1,
+      seed: random(),
+    });
+  }
+
+  // Inner district towers (inside the train ring, clear of the project core).
+  for (let i = 0; i < 7; i++) {
+    const angle = random() * Math.PI * 2;
+    const radius = 11 + random() * 7;
+    buildings.push({
+      x: Math.sin(angle) * radius,
+      z: Math.cos(angle) * radius,
+      width: 1.5 + random(),
+      depth: 1.5 + random(),
+      height: 3 + random() * 9,
+      rotationY: 0,
+      activity: 0.2 + random() * 0.4,
+      kind: 0,
+      seed: random(),
+    });
+  }
+
+  // Low outer belt behind the GitHub ring for depth.
+  for (let i = 0; i < 26; i++) {
+    const angle = (i / 26) * Math.PI * 2 + random() * 0.15;
+    const radius = 66 + random() * 8;
+    buildings.push({
+      x: Math.sin(angle) * radius,
+      z: Math.cos(angle) * radius,
+      width: 2.5 + random() * 2,
+      depth: 2.5 + random() * 2,
+      height: 6 + random() * 12,
+      rotationY: angle,
+      activity: 0.1 + random() * 0.3,
+      kind: 0,
+      seed: random(),
+    });
+  }
+
+  return buildings;
+}
+
+const buildingVertexShader = /* glsl */ `
+  #include <common>
+  #include <fog_pars_vertex>
+  attribute float aActivity;
+  attribute float aKind;
+  attribute float aSeed;
+  varying vec3 vScaled;
+  varying vec3 vObjNormal;
+  varying vec3 vWorldNormal;
+  varying float vActivity;
+  varying float vKind;
+  varying float vSeed;
+  varying float vHalfHeight;
+
+  void main() {
+    vec4 local = vec4(position, 1.0);
+    vec3 scale = vec3(1.0);
+    vec3 worldNormal = normal;
+    #ifdef USE_INSTANCING
+      local = instanceMatrix * local;
+      scale = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+      worldNormal = mat3(instanceMatrix) * normal;
+    #endif
+    vScaled = position * scale;          // object space, in world units
+    vObjNormal = normal;
+    vWorldNormal = normalize(mat3(modelMatrix) * worldNormal);
+    vActivity = aActivity;
+    vKind = aKind;
+    vSeed = aSeed;
+    vHalfHeight = scale.y * 0.5;
+
+    vec4 mvPosition = viewMatrix * modelMatrix * local;
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }
+`;
+
+const buildingFragmentShader = /* glsl */ `
+  #include <common>
+  #include <fog_pars_fragment>
+  uniform float uTime;
+  varying vec3 vScaled;
+  varying vec3 vObjNormal;
+  varying vec3 vWorldNormal;
+  varying float vActivity;
+  varying float vKind;
+  varying float vSeed;
+  varying float vHalfHeight;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  void main() {
+    // Cheap fake lighting - no scene lights needed.
+    float shade = 0.55 + 0.45 * max(dot(vWorldNormal, normalize(vec3(0.35, 0.8, 0.45))), 0.0);
+    vec3 color = vec3(0.003, 0.004, 0.011) * shade;
+
+    // GitHub ring gets contribution-green roof trims; fillers get faint cyan.
+    vec3 trim = mix(vec3(0.0, 0.55, 0.65), mix(vec3(0.05, 0.27, 0.16), vec3(0.22, 0.83, 0.33), vActivity), vKind);
+
+    if (vObjNormal.y > 0.5) {
+      color += trim * 0.12;
+    } else if (vObjNormal.y > -0.5) {
+      float u = abs(vObjNormal.z) > 0.5 ? vScaled.x : vScaled.z;
+      float v = vScaled.y + vHalfHeight;           // 0 at street level
+      vec2 grid = vec2(u, v) / vec2(0.62, 0.95);
+      vec2 cell = floor(grid);
+      vec2 f = fract(grid);
+      float window = step(0.22, f.x) * step(f.x, 0.78) * step(0.28, f.y) * step(f.y, 0.72);
+      window *= step(1.0, v) * step(v, vHalfHeight * 2.0 - 0.6);   // keep lobby + roof clear
+
+      float faceId = vObjNormal.x * 3.0 + vObjNormal.z * 7.0;
+      float r = hash21(cell + vec2(vSeed * 97.0 + faceId, vSeed * 31.0));
+      float lit = step(1.0 - (0.08 + vActivity * 0.55), r);
+
+      // A few windows switch on/off every couple of seconds.
+      float flicker = hash21(cell + floor(uTime * 0.35 + r * 17.0));
+      lit *= step(0.05, flicker);
+
+      float tint = hash21(cell * 1.7 + vSeed);
+      vec3 windowColor = tint < 0.62 ? vec3(1.0, 0.78, 0.5)
+                       : tint < 0.84 ? vec3(0.0, 0.85, 1.0)
+                       : vec3(1.0, 0.1, 0.45);
+      // When windows shrink below ~1px, blend to their average glow instead of shimmering noise.
+      float detail = clamp(1.6 - max(fwidth(grid.x), fwidth(grid.y)) * 2.2, 0.0, 1.0);
+      float facade = step(1.0, v) * step(v, vHalfHeight * 2.0 - 0.6);
+      vec3 sharp = windowColor * window * lit * (0.35 + 0.45 * r);
+      vec3 averaged = vec3(0.55, 0.5, 0.5) * facade * (0.08 + vActivity * 0.55) * 0.18;
+      color += mix(averaged, sharp, detail);
+
+      // Neon trim line along the roof edge.
+      float rim = smoothstep(vHalfHeight * 2.0 - 0.18, vHalfHeight * 2.0 - 0.04, v);
+      color += trim * rim * (0.6 + 0.6 * vKind);
     }
-  }, [dummy]);
+
+    gl_FragColor = vec4(color, 1.0);
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }
+`;
+
+function CityGrid({ buildings, reducedMotion }: { buildings: SkylineBuilding[], reducedMotion: boolean }) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+
+  const material = useMemo(() => new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
+    vertexShader: buildingVertexShader,
+    fragmentShader: buildingFragmentShader,
+    fog: true,
+  }), []);
+
+  const attributes = useMemo(() => ({
+    activity: new Float32Array(buildings.map((b) => b.activity)),
+    kind: new Float32Array(buildings.map((b) => b.kind)),
+    seed: new Float32Array(buildings.map((b) => b.seed)),
+  }), [buildings]);
+
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const dummy = new THREE.Object3D();
+    buildings.forEach((b, i) => {
+      dummy.position.set(b.x, b.height / 2, b.z);
+      dummy.rotation.set(0, b.rotationY, 0);
+      dummy.scale.set(b.width, b.height, b.depth);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [buildings]);
+
+  useEffect(() => () => material.dispose(), [material]);
+
+  useFrame((state) => {
+    if (!reducedMotion) material.uniforms.uTime.value = state.clock.elapsedTime;
+  });
 
   return (
-    <instancedMesh ref={meshRef} args={[undefined, undefined, 50]} frustumCulled={false}>
-      <boxGeometry args={[1, 1, 1]} />
-      <meshStandardMaterial color="#050510" roughness={0.2} metalness={0.9} />
+    <instancedMesh key={buildings.length} ref={meshRef} args={[undefined, undefined, buildings.length]} material={material}>
+      <boxGeometry args={[1, 1, 1]}>
+        <instancedBufferAttribute attach="attributes-aActivity" args={[attributes.activity, 1]} />
+        <instancedBufferAttribute attach="attributes-aKind" args={[attributes.kind, 1]} />
+        <instancedBufferAttribute attach="attributes-aSeed" args={[attributes.seed, 1]} />
+      </boxGeometry>
     </instancedMesh>
+  );
+}
+
+// ==========================================
+// HOLOGRAPHIC BILLBOARDS
+// ==========================================
+
+const billboardVertexShader = /* glsl */ `
+  #include <common>
+  #include <fog_pars_vertex>
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }
+`;
+
+const billboardFragmentShader = /* glsl */ `
+  #include <common>
+  #include <fog_pars_fragment>
+  uniform sampler2D uMap;
+  uniform vec3 uColor;
+  uniform float uTime;
+  uniform float uScale;
+  uniform float uSpeed;
+  uniform float uSeed;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 uv = vec2(vUv.x * uScale + uTime * uSpeed, vUv.y);
+    float text = texture2D(uMap, uv).a;
+    float scan = 0.78 + 0.22 * sin(vUv.y * 140.0 - uTime * 6.0);
+    // Occasional glitch dropout, like a cheap hologram.
+    float glitch = step(0.985, fract(sin(floor(uTime * 8.0) + uSeed) * 43758.5453));
+    float flicker = 1.0 - glitch * 0.6;
+    float border = 1.0 - step(0.012, vUv.x) * step(vUv.x, 0.988) * step(0.05, vUv.y) * step(vUv.y, 0.95);
+
+    vec3 color = uColor * (text * 1.25 + 0.06 + border * 0.9) * scan * flicker;
+    gl_FragColor = vec4(color, 1.0);
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }
+`;
+
+function createMarqueeTexture(text: string) {
+  const height = 128;
+  const font = '700 76px "JetBrains Mono", "Fira Code", Consolas, monospace';
+  const segment = `${text}   ///   `;
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d')!;
+  context.font = font;
+  canvas.width = Math.ceil(context.measureText(segment).width);
+  canvas.height = height;
+  context.font = font; // resizing a canvas resets its state
+  context.textBaseline = 'middle';
+  context.fillStyle = '#ffffff';
+  context.fillText(segment, 0, height / 2 + 4);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.anisotropy = 4;
+  return { texture, aspect: canvas.width / height };
+}
+
+function HoloBillboard({ text, color, position, rotationY, width = 15, height = 3, speed = 0.06, seed = 0, reducedMotion }: {
+  text: string; color: string; position: [number, number, number]; rotationY: number;
+  width?: number; height?: number; speed?: number; seed?: number; reducedMotion: boolean;
+}) {
+  const { material, texture } = useMemo(() => {
+    const { texture, aspect } = createMarqueeTexture(text);
+    const material = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+        uMap: { value: null },
+        uColor: { value: new THREE.Color(color) },
+        uTime: { value: 0 },
+        uScale: { value: (width / height) / aspect },
+        uSpeed: { value: speed },
+        uSeed: { value: seed },
+      }]),
+      vertexShader: billboardVertexShader,
+      fragmentShader: billboardFragmentShader,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: true,
+    });
+    material.uniforms.uMap.value = texture;
+    return { material, texture };
+  }, [text, color, width, height, speed, seed]);
+
+  useEffect(() => () => { material.dispose(); texture.dispose(); }, [material, texture]);
+
+  useFrame((state) => {
+    if (!reducedMotion) material.uniforms.uTime.value = state.clock.elapsedTime;
+  });
+
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Support struts down to the roof */}
+      <mesh position={[-width * 0.3, -height * 0.5 - 0.6, -0.15]}>
+        <boxGeometry args={[0.15, 1.4, 0.15]} />
+        <meshBasicMaterial color="#111118" />
+      </mesh>
+      <mesh position={[width * 0.3, -height * 0.5 - 0.6, -0.15]}>
+        <boxGeometry args={[0.15, 1.4, 0.15]} />
+        <meshBasicMaterial color="#111118" />
+      </mesh>
+      {/* Dark backing so the sign reads as a solid panel from behind */}
+      <mesh position={[0, 0, -0.12]}>
+        <boxGeometry args={[width + 0.3, height + 0.3, 0.15]} />
+        <meshBasicMaterial color="#05050a" />
+      </mesh>
+      <mesh material={material}>
+        <planeGeometry args={[width, height]} />
+      </mesh>
+    </group>
+  );
+}
+
+// ==========================================
+// DATA FLOW (skill -> project packets)
+// ==========================================
+
+interface DataRoute {
+  from: [number, number, number];
+  to: [number, number, number];
+  color: string;
+}
+
+const PACKETS_PER_ROUTE = 6;
+
+function DataFlowRoutes({ routes, reducedMotion }: { routes: DataRoute[], reducedMotion: boolean }) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+
+  const curves = useMemo(() => routes.map((route) => {
+    const start = new THREE.Vector3(route.from[0], 1.4, route.from[2]);
+    const end = new THREE.Vector3(route.to[0], 4.2, route.to[2]);
+    const mid = start.clone().lerp(end, 0.5);
+    mid.y = 9 + start.distanceTo(end) * 0.18;
+    return new THREE.QuadraticBezierCurve3(start, mid, end);
+  }), [routes]);
+
+  const linePoints = useMemo(() => curves.map((curve) => curve.getPoints(40)), [curves]);
+  const count = curves.length * PACKETS_PER_ROUTE;
+
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const color = new THREE.Color();
+    routes.forEach((route, r) => {
+      color.set(route.color);
+      for (let k = 0; k < PACKETS_PER_ROUTE; k++) mesh.setColorAt(r * PACKETS_PER_ROUTE + k, color);
+    });
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [routes]);
+
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  useFrame((state) => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const time = reducedMotion ? 0 : state.clock.elapsedTime;
+    curves.forEach((curve, r) => {
+      for (let k = 0; k < PACKETS_PER_ROUTE; k++) {
+        const t = (time * 0.32 + k / PACKETS_PER_ROUTE) % 1;
+        curve.getPoint(t, dummy.position);
+        dummy.scale.setScalar(0.35 + Math.sin(t * Math.PI) * 0.75);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(r * PACKETS_PER_ROUTE + k, dummy.matrix);
+      }
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+
+  if (routes.length === 0) return null;
+
+  return (
+    <group>
+      {linePoints.map((points, i) => (
+        <Line key={i} points={points} color={routes[i].color} lineWidth={1.5} transparent opacity={0.45} />
+      ))}
+      <instancedMesh key={count} ref={meshRef} args={[undefined, undefined, count]} frustumCulled={false}>
+        <sphereGeometry args={[0.22, 8, 8]} />
+        <meshBasicMaterial toneMapped={false} />
+      </instancedMesh>
+    </group>
   );
 }
 
@@ -121,11 +508,13 @@ function TrainTrack({ radius = 22 }) {
   );
 }
 
-function CyberTrain({ angle, activeColor, radius = 22 }: { angle: number, activeColor: string, radius?: number }) {
+function CyberTrain({ angleRef, activeColor, radius = 22 }: { angleRef: MutableRefObject<number>, activeColor: string, radius?: number }) {
   const trainRef = useRef<THREE.Group>(null);
   const carSpacing = 2.6;
 
+  // Reads the angle from a ref every frame, so moving the train never re-renders React.
   useFrame(() => {
+    const angle = angleRef.current;
     if (trainRef.current) {
       trainRef.current.children.forEach((car, index) => {
         const angleOffset = (index * carSpacing) / radius;
@@ -207,11 +596,11 @@ function CompanyBuilding({ position, rotation, themeColor, isCurrent, name }: an
     <group position={position} rotation={rotation} ref={groupRef}>
       <mesh position={[0, h / 2, 0]}>
         <boxGeometry args={[w, h, d]} />
-        <meshStandardMaterial color="#08080f" metalness={0.9} roughness={0.15} />
+        <meshStandardMaterial color="#08080f" emissive={themeColor} emissiveIntensity={isCurrent ? 0.35 : 0} metalness={0.9} roughness={0.15} />
       </mesh>
       <mesh position={[0, h / 2, 0]}>
         <boxGeometry args={[w + 0.05, h + 0.05, d + 0.05]} />
-        <meshBasicMaterial color={themeColor} wireframe transparent opacity={isCurrent ? 0.7 : 0.12} />
+        <meshBasicMaterial color={themeColor} wireframe transparent opacity={isCurrent ? 0.9 : 0.12} />
       </mesh>
       
       {/* Name label */}
@@ -226,8 +615,6 @@ function CompanyBuilding({ position, rotation, themeColor, isCurrent, name }: an
       >
         {name}
       </Text>
-      
-      {isCurrent && <pointLight position={[0, h / 2, 0]} intensity={4} color={themeColor} distance={20} />}
     </group>
   );
 }
@@ -385,7 +772,6 @@ function ProjectBuilding({ project, position, color, onSelect, isSelected, isRel
         <cylinderGeometry args={[1.3, 1.3, 5, 8]} />
         <meshBasicMaterial color={color} transparent opacity={hovered || isRelated ? 0.4 : 0.1} wireframe />
       </mesh>
-      {isRelated && <pointLight position={[0, 4, 0]} color={color} intensity={3} distance={12} />}
       <ProjectHUD project={project} color={color} onSelect={onSelect} isSelected={isSelected} />
     </group>
   );
@@ -506,7 +892,6 @@ function PowerStation({ position, color, category, robotsCount = 3, subStations 
       <mesh ref={coreRef} position={[0, 4, 0]}>
         <cylinderGeometry args={[1, 1, 2, 6]} />
         <meshBasicMaterial color={color} />
-        <pointLight intensity={3} color={color} distance={20} />
       </mesh>
       <mesh position={[0, 4, 0]}>
         <cylinderGeometry args={[1.5, 1.5, 2.5, 8]} />
@@ -618,7 +1003,6 @@ function ConstructionBuilding({ project, position, color, onSelect, isSelected, 
         <WorkerRobot position={[-0.9, 2, 0]} color={color} phase={1.5} />
         <WorkerRobot position={[0, 4.1, 0.5]} color={color} phase={3} />
       </group>
-      {isRelated && <pointLight position={[0, 4, 0]} color={color} intensity={3} distance={12} />}
       <ProjectHUD project={project} color={color} onSelect={onSelect} isSelected={isSelected} />
     </group>
   );
@@ -664,7 +1048,7 @@ function ResearchLab({ project, position, color, onSelect, isSelected, isOngoing
         ) : (
           <mesh position={[0, 1, 0]}>
             <sphereGeometry args={[1.4, 16, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
-            <meshPhysicalMaterial color="#fff" transparent opacity={0.3} roughness={0} metalness={0.1} transmission={0.9} ior={1.5} emissive={color} emissiveIntensity={hovered || isSelected ? 1 : isRelated ? 0.8 : 0.2} />
+            <meshStandardMaterial color="#ffffff" transparent opacity={0.3} roughness={0} metalness={0.1} emissive={color} emissiveIntensity={hovered || isSelected ? 1 : isRelated ? 0.8 : 0.2} depthWrite={false} />
           </mesh>
         )}
 
@@ -702,7 +1086,6 @@ function ResearchLab({ project, position, color, onSelect, isSelected, isOngoing
           </>
         )}
       </group>
-      {isRelated && <pointLight position={[0, 3, 0]} color={color} intensity={3} distance={12} />}
       <ProjectHUD project={project} color={color} onSelect={onSelect} isSelected={isSelected} />
     </group>
   );
@@ -731,7 +1114,6 @@ function HoverCar({ speed = 0.4, color = "#00f3ff", radiusX = 16, radiusZ = 12, 
       <mesh position={[0, 0.25, 0.2]}><boxGeometry args={[0.6, 0.2, 0.8]} /><meshStandardMaterial color="#000000" metalness={1} roughness={0} /></mesh>
       <mesh position={[-0.3, 0, 0.91]}><planeGeometry args={[0.2, 0.1]} /><meshBasicMaterial color="#ffffff" /></mesh>
       <mesh position={[0.3, 0, 0.91]}><planeGeometry args={[0.2, 0.1]} /><meshBasicMaterial color="#ffffff" /></mesh>
-      <pointLight position={[0, 0, 1.5]} color="#ffffff" intensity={2} distance={15} />
       <mesh position={[-0.3, 0, -0.91]} rotation={[0, Math.PI, 0]}><planeGeometry args={[0.2, 0.1]} /><meshBasicMaterial color={color} /></mesh>
       <mesh position={[0.3, 0, -0.91]} rotation={[0, Math.PI, 0]}><planeGeometry args={[0.2, 0.1]} /><meshBasicMaterial color={color} /></mesh>
       <mesh position={[0, 0, -1.1]}><sphereGeometry args={[0.25, 16, 16]} /><meshBasicMaterial color={color} transparent opacity={0.8} /></mesh>
@@ -739,36 +1121,139 @@ function HoverCar({ speed = 0.4, color = "#00f3ff", radiusX = 16, radiusZ = 12, 
   );
 }
 
-function TeslaTower({ color = "#00f3ff" }: { color?: string }) {
-  const orbRef = useRef<THREE.Mesh>(null);
-  const ringRef1 = useRef<THREE.Mesh>(null);
-  const ringRef2 = useRef<THREE.Mesh>(null);
-  const ringRef3 = useRef<THREE.Mesh>(null);
+const CLOCK_TEXTURE_SIZE = 512;
+const HOME_TIME_ZONE = 'Asia/Colombo';
+
+function drawClockFace(context: CanvasRenderingContext2D, accent: string) {
+  const size = CLOCK_TEXTURE_SIZE;
+  const center = size / 2;
+  const now = new Date();
+  const hours = now.getHours();
+  const minutes = now.getMinutes();
+  const seconds = now.getSeconds();
+
+  context.clearRect(0, 0, size, size);
+
+  // Face
+  const gradient = context.createRadialGradient(center, center, 20, center, center, center);
+  gradient.addColorStop(0, '#0b1020');
+  gradient.addColorStop(1, '#03040a');
+  context.fillStyle = gradient;
+  context.beginPath();
+  context.arc(center, center, center - 14, 0, Math.PI * 2);
+  context.fill();
+
+  // Neon ring
+  context.shadowColor = accent;
+  context.shadowBlur = 24;
+  context.strokeStyle = accent;
+  context.lineWidth = 10;
+  context.beginPath();
+  context.arc(center, center, center - 20, 0, Math.PI * 2);
+  context.stroke();
+
+  // Ticks
+  for (let i = 0; i < 60; i++) {
+    const angle = (i / 60) * Math.PI * 2;
+    const isHour = i % 5 === 0;
+    const outer = center - 36;
+    const inner = outer - (isHour ? 30 : 12);
+    context.lineWidth = isHour ? 7 : 2;
+    context.strokeStyle = isHour ? '#ffffff' : `${accent}aa`;
+    context.shadowBlur = isHour ? 12 : 0;
+    context.beginPath();
+    context.moveTo(center + Math.sin(angle) * inner, center - Math.cos(angle) * inner);
+    context.lineTo(center + Math.sin(angle) * outer, center - Math.cos(angle) * outer);
+    context.stroke();
+  }
+
+  // Digital readouts
+  context.shadowBlur = 10;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillStyle = `${accent}cc`;
+  context.font = '600 22px "JetBrains Mono", Consolas, monospace';
+  context.fillText('YOUR LOCAL TIME', center, center - 112);
+  context.fillStyle = '#ffffff';
+  context.font = '700 46px "JetBrains Mono", Consolas, monospace';
+  const pad = (value: number) => String(value).padStart(2, '0');
+  context.fillText(`${pad(hours)}:${pad(minutes)}:${pad(seconds)}`, center, center + 92);
+  const colombo = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: HOME_TIME_ZONE }).format(now);
+  context.fillStyle = `${accent}cc`;
+  context.font = '600 22px "JetBrains Mono", Consolas, monospace';
+  context.fillText(`COLOMBO, LK  ${colombo}`, center, center + 138);
+
+  // Hands
+  const drawHand = (angle: number, length: number, width: number, color: string) => {
+    context.strokeStyle = color;
+    context.shadowColor = color;
+    context.lineWidth = width;
+    context.lineCap = 'round';
+    context.beginPath();
+    context.moveTo(center - Math.sin(angle) * 18, center + Math.cos(angle) * 18);
+    context.lineTo(center + Math.sin(angle) * length, center - Math.cos(angle) * length);
+    context.stroke();
+  };
+  drawHand(((hours % 12) + minutes / 60) / 12 * Math.PI * 2, 120, 13, '#ffffff');
+  drawHand((minutes + seconds / 60) / 60 * Math.PI * 2, 175, 8, accent);
+  drawHand(seconds / 60 * Math.PI * 2, 190, 3, '#ff0055');
+
+  context.shadowBlur = 0;
+  context.fillStyle = '#ffffff';
+  context.beginPath();
+  context.arc(center, center, 10, 0, Math.PI * 2);
+  context.fill();
+}
+
+function ClockTower({ color = '#00f3ff', reducedMotion = false }: { color?: string, reducedMotion?: boolean }) {
+  const invalidate = useThree((state) => state.invalidate);
+  const beaconRef = useRef<THREE.Mesh>(null);
+
+  const { canvas, texture } = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = CLOCK_TEXTURE_SIZE;
+    canvas.height = CLOCK_TEXTURE_SIZE;
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    return { canvas, texture };
+  }, []);
+
+  // Redraw the shared face texture once per second - 4 faces, one 2D draw.
+  useEffect(() => {
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    const tick = () => {
+      drawClockFace(context, color);
+      texture.needsUpdate = true;
+      invalidate();
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [canvas, color, invalidate, texture]);
+
+  useEffect(() => () => texture.dispose(), [texture]);
 
   useFrame((state) => {
-    const t = state.clock.elapsedTime;
-    if (orbRef.current) {
-      orbRef.current.position.y = 12 + Math.sin(t * 2) * 0.5;
-    }
-    if (ringRef1.current) {
-      ringRef1.current.rotation.x = t;
-      ringRef1.current.rotation.y = t * 0.5;
-      ringRef1.current.position.y = 12 + Math.sin(t * 2) * 0.5;
-    }
-    if (ringRef2.current) {
-      ringRef2.current.rotation.x = -t * 1.2;
-      ringRef2.current.rotation.z = t * 0.8;
-      ringRef2.current.position.y = 12 + Math.sin(t * 2) * 0.5;
-    }
-    if (ringRef3.current) {
-      ringRef3.current.rotation.y = t * 1.5;
-      ringRef3.current.rotation.z = -t;
-      ringRef3.current.position.y = 12 + Math.sin(t * 2) * 0.5;
+    if (beaconRef.current && !reducedMotion) {
+      beaconRef.current.scale.setScalar(1 + Math.sin(state.clock.elapsedTime * 3) * 0.25);
     }
   });
 
+  const housingY = 13.3;
+  const housingSize = 4.6;
+  const faceOffset = housingSize / 2 + 0.02;
+  const faces: { position: [number, number, number], rotation: [number, number, number] }[] = [
+    { position: [0, housingY, faceOffset], rotation: [0, 0, 0] },
+    { position: [faceOffset, housingY, 0], rotation: [0, Math.PI / 2, 0] },
+    { position: [0, housingY, -faceOffset], rotation: [0, Math.PI, 0] },
+    { position: [-faceOffset, housingY, 0], rotation: [0, -Math.PI / 2, 0] },
+  ];
+
   return (
-    <group position={[0, 0, 0]}>
+    <group>
+      {/* Plinth */}
       <mesh position={[0, 1, 0]}>
         <cylinderGeometry args={[4, 5, 2, 8]} />
         <meshStandardMaterial color="#0a0a0f" metalness={0.9} roughness={0.2} />
@@ -779,41 +1264,48 @@ function TeslaTower({ color = "#00f3ff" }: { color?: string }) {
         <meshStandardMaterial color="#0a0a0f" metalness={0.9} roughness={0.2} />
         <Edges color={color} opacity={0.5} transparent />
       </mesh>
-      <mesh position={[0, 6.5, 0]}>
-        <cylinderGeometry args={[1, 2, 8, 8]} />
-        <meshStandardMaterial color="#111" metalness={0.9} roughness={0.2} />
-        <Edges color={color} opacity={0.3} transparent />
+
+      {/* Shaft with neon corner strips */}
+      <mesh position={[0, 7, 0]}>
+        <boxGeometry args={[2.8, 8, 2.8]} />
+        <meshStandardMaterial color="#0b0b14" metalness={0.8} roughness={0.3} />
+        <Edges color={color} opacity={0.35} transparent />
       </mesh>
-      <mesh position={[0, 6.5, 0]}>
-        <cylinderGeometry args={[1.1, 2.1, 7.5, 16]} />
-        <meshBasicMaterial color={color} wireframe transparent opacity={0.3} />
+      {[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([sx, sz]) => (
+        <mesh key={`${sx}${sz}`} position={[sx * 1.42, 7, sz * 1.42]}>
+          <boxGeometry args={[0.08, 8, 0.08]} />
+          <meshBasicMaterial color={color} />
+        </mesh>
+      ))}
+
+      {/* Clock housing */}
+      <mesh position={[0, housingY, 0]}>
+        <boxGeometry args={[housingSize, housingSize, housingSize]} />
+        <meshStandardMaterial color="#07070d" metalness={0.9} roughness={0.2} />
+        <Edges color={color} opacity={0.9} transparent />
       </mesh>
-      <mesh position={[0, 6.5, 0]}>
-        <cylinderGeometry args={[0.5, 0.5, 8, 8]} />
-        <meshBasicMaterial color={color} />
-      </mesh>
-      <mesh position={[0, 10.5, 0]}>
-        <cylinderGeometry args={[2, 1, 1, 8]} />
-        <meshStandardMaterial color="#0a0a0f" />
+      {faces.map((face, i) => (
+        <mesh key={i} position={face.position} rotation={face.rotation}>
+          <planeGeometry args={[4.2, 4.2]} />
+          <meshBasicMaterial map={texture} transparent toneMapped={false} />
+        </mesh>
+      ))}
+
+      {/* Roof, spire and beacon */}
+      <mesh position={[0, housingY + housingSize / 2 + 1.75, 0]} rotation={[0, Math.PI / 4, 0]}>
+        <coneGeometry args={[3.5, 3.5, 4]} />
+        <meshStandardMaterial color="#0a0a12" metalness={0.9} roughness={0.2} />
         <Edges color={color} opacity={0.8} transparent />
       </mesh>
-      <mesh ref={orbRef} position={[0, 12, 0]}>
-        <sphereGeometry args={[1.5, 32, 32]} />
+      <mesh position={[0, housingY + housingSize / 2 + 4.6, 0]}>
+        <cylinderGeometry args={[0.06, 0.06, 3, 6]} />
         <meshBasicMaterial color={color} />
-        <pointLight intensity={5} color={color} distance={40} decay={2} />
       </mesh>
-      <mesh ref={ringRef1} position={[0, 12, 0]}>
-        <torusGeometry args={[2.5, 0.05, 16, 64]} />
-        <meshBasicMaterial color={color} transparent opacity={0.8} />
+      <mesh ref={beaconRef} position={[0, housingY + housingSize / 2 + 6.2, 0]}>
+        <sphereGeometry args={[0.35, 12, 12]} />
+        <meshBasicMaterial color="#ff0055" />
       </mesh>
-      <mesh ref={ringRef2} position={[0, 12, 0]}>
-        <torusGeometry args={[3, 0.05, 16, 64]} />
-        <meshBasicMaterial color="#ff0055" transparent opacity={0.6} />
-      </mesh>
-      <mesh ref={ringRef3} position={[0, 12, 0]}>
-        <torusGeometry args={[3.5, 0.02, 16, 64]} />
-        <meshBasicMaterial color="#00ff9d" transparent opacity={0.4} />
-      </mesh>
+      <pointLight position={[0, housingY, 0]} intensity={5} color={color} distance={40} decay={2} />
     </group>
   );
 }
@@ -822,12 +1314,12 @@ function TeslaTower({ color = "#00f3ff" }: { color?: string }) {
 // UNIFIED SCENE CONTROLLER
 // ==========================================
 
-function SceneController({ projects, experiences, skills, education, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange, tourExperienceIndex, quality, reducedMotion }: any) {
+function SceneController({ projects, experiences, skills, education, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange, tourExperienceIndex, quality, reducedMotion, skyline, profileName }: any) {
   const controlsRef = useRef<CameraControls>(null);
   
   const [currentIndex, setCurrentIndex] = useState(-1);
-  const [trainAngle, setTrainAngle] = useState(0);
-  
+  const trainAngleRef = useRef(0);
+
   const stateRef = useRef({ targetIndex: 0, isMoving: true, waitTimer: 0, currentAngle: 0, totalRotations: 0 });
 
   const activeColorIndex = Math.max(0, currentIndex) % COLORS.length;
@@ -897,6 +1389,64 @@ function SceneController({ projects, experiences, skills, education, selectedPro
         .map((project: any) => project.id),
     );
   }, [projects, selectedSkillId, skills]);
+
+  const skylineBuildings = useMemo(() => buildSkyline(skyline?.weeks ?? null), [skyline]);
+
+  // Rooftop holograms sit on GitHub-ring towers in the half of the city facing the default camera.
+  const billboards = useMemo(() => {
+    const projectTitles = projects.map((project: any) => project.title.trim().toUpperCase()).join('  ◆  ');
+    const topSkills = skills.slice(0, 8).map((skill: any) => skill.name.toUpperCase()).join('  ◆  ');
+    const messages = [
+      { text: `${(profileName || 'FULL-STACK DEVELOPER').toUpperCase()}  //  FULL-STACK DEVELOPER`, color: '#00f3ff', week: 48 },
+      { text: `PROJECTS ONLINE:  ${projectTitles}`, color: '#ff0055', week: 42 },
+      {
+        text: skyline
+          ? `THIS SKYLINE = ${skyline.total} GITHUB CONTRIBUTIONS IN 52 WEEKS  //  @${skyline.username.toUpperCase()}`
+          : 'THIS SKYLINE GROWS WITH EVERY COMMIT  //  GITHUB SYNC PENDING',
+        color: '#39d353', week: 3,
+      },
+      { text: `POWERED BY  ${topSkills}`, color: '#ffb300', week: 36 },
+      { text: 'OPEN TO NEW MISSIONS  >>  PING_ENDPOINT BELOW', color: '#b829ff', week: 9 },
+    ];
+    return messages
+      .slice(0, quality === 'high' ? messages.length : 3)
+      .map((message, i) => {
+        const building = skylineBuildings[message.week];
+        return {
+          ...message,
+          seed: i * 7.3,
+          rotationY: building.rotationY + Math.PI, // face the city centre
+          position: [building.x, building.height + 2.3, building.z] as [number, number, number],
+        };
+      });
+  }, [profileName, projects, quality, skills, skyline, skylineBuildings]);
+
+  // Skill -> project data routes: packets fly from a skill plant to every project using it,
+  // or from every skill a selected project uses into that project.
+  const dataRoutes = useMemo<DataRoute[]>(() => {
+    const plants = new Map<string, { position: [number, number, number], color: string, key: string }>();
+    for (const station of powerGrid as any[]) {
+      for (const sub of station.subStations) {
+        plants.set(sub.skill.id, { position: sub.position, color: station.color, key: normalizeTechnology(sub.skill.name) });
+      }
+    }
+
+    if (selectedSkillId) {
+      const plant = plants.get(selectedSkillId);
+      if (!plant) return [];
+      return Array.from(relatedProjectIds).map((id) => ({ from: plant.position, to: projectPositions[id], color: plant.color }));
+    }
+
+    if (selectedProjectId) {
+      const project = projects.find((item: any) => item.id === selectedProjectId);
+      const techKeys = new Set<string>((project?.techStack ?? []).map(normalizeTechnology));
+      return Array.from(plants.values())
+        .filter((plant) => techKeys.has(plant.key))
+        .map((plant) => ({ from: plant.position, to: projectPositions[selectedProjectId], color: plant.color }));
+    }
+
+    return [];
+  }, [powerGrid, projectPositions, projects, relatedProjectIds, selectedProjectId, selectedSkillId]);
 
   // Handle free camera focusing on projects or skills when clicked
   useEffect(() => {
@@ -977,13 +1527,13 @@ function SceneController({ projects, experiences, skills, education, selectedPro
 
       if (newAngle >= actualTargetAngle) {
         stateRef.current.currentAngle = actualTargetAngle;
-        setTrainAngle(actualTargetAngle);
+        trainAngleRef.current = actualTargetAngle;
         setCurrentIndex(stateRef.current.targetIndex);
         stateRef.current.isMoving = false;
         stateRef.current.waitTimer = 8;
       } else {
         stateRef.current.currentAngle = newAngle;
-        setTrainAngle(newAngle);
+        trainAngleRef.current = newAngle;
       }
     }
   });
@@ -991,16 +1541,22 @@ function SceneController({ projects, experiences, skills, education, selectedPro
   return (
     <>
       <CameraControls ref={controlsRef} maxDistance={60} minDistance={2} maxPolarAngle={Math.PI / 2 + 0.1} makeDefault />
-      <ambientLight intensity={0.2} color="#00f3ff" />
+      <ambientLight intensity={0.3} color="#00f3ff" />
       <directionalLight position={[20, 30, 10]} intensity={1.5} color="#ff0055" />
       
-      <CityGrid />
+      <CityGrid buildings={skylineBuildings} reducedMotion={reducedMotion} />
       <GroundGrid />
-      <TeslaTower color={activeColor} />
+      <ClockTower color={activeColor} reducedMotion={reducedMotion} />
+
+      {billboards.map((billboard) => (
+        <HoloBillboard key={billboard.week} text={billboard.text} color={billboard.color} position={billboard.position} rotationY={billboard.rotationY} seed={billboard.seed} reducedMotion={reducedMotion} />
+      ))}
+
+      <DataFlowRoutes routes={dataRoutes} reducedMotion={reducedMotion} />
 
       {/* Train and Track */}
       <TrainTrack radius={22} />
-      <CyberTrain angle={trainAngle} activeColor={activeColor} radius={22} />
+      <CyberTrain angleRef={trainAngleRef} activeColor={activeColor} radius={22} />
 
       {/* Center Projects */}
       {projects.map((proj: any, i: number) => {
@@ -1110,7 +1666,6 @@ function Moon() {
         <sphereGeometry args={[12.8, 32, 32]} />
         <meshBasicMaterial color="#ffffff" transparent opacity={0.05} />
       </mesh>
-      <pointLight color="#a3ccff" intensity={1} distance={300} decay={1.5} />
     </group>
   );
 }
@@ -1185,8 +1740,6 @@ function Spaceship() {
         <meshBasicMaterial color="#ff0055" />
       </mesh>
       
-      {/* Downward light effect */}
-      <pointLight position={[0, -1, 0]} color="#00f3ff" intensity={2} distance={30} decay={2} />
     </group>
   );
 }
@@ -1204,6 +1757,8 @@ export default function UnifiedCity({
   quality = 'high',
   reducedMotion = false,
   initialExperienceMode = 'free',
+  skyline = null,
+  profileName,
 }: {
   projects?: any[],
   experiences?: any[],
@@ -1213,6 +1768,8 @@ export default function UnifiedCity({
   quality?: 'low' | 'high',
   reducedMotion?: boolean,
   initialExperienceMode?: 'tour' | 'free',
+  skyline?: ContributionSkyline | null,
+  profileName?: string,
 }) {
   const [activeExp, setActiveExp] = useState<any | null>(null);
   const [activeColor, setActiveColor] = useState(COLORS[0]);
@@ -1494,6 +2051,9 @@ export default function UnifiedCity({
           <span className="w-2 h-2 rounded-full bg-neon-emerald inline-block shadow-[0_0_8px_#00ff9d]"></span>
         </p>
         <p className="mt-1">PROJECT_SECTORS: <span className="text-neon-cyan font-bold">{projects.length} ONLINE</span></p>
+        <p className="mt-1">SKYLINE_SOURCE: {skyline
+          ? <span className="font-bold text-[#39d353]">GITHUB · {skyline.total} CONTRIBUTIONS / 52 WKS</span>
+          : <span className="text-gray-500">GITHUB OFFLINE · GENERATED</span>}</p>
         <p className="mt-4 text-gray-400">CLICK BUILDINGS FOR PROJECT DATA</p>
         <p className="text-gray-400">DRAG TO PAN · SCROLL TO ZOOM</p>
       </div>
@@ -1559,6 +2119,8 @@ export default function UnifiedCity({
           tourExperienceIndex={tourExperienceIndex}
           quality={quality}
           reducedMotion={reducedMotion}
+          skyline={skyline}
+          profileName={profileName}
         />
 
         {quality === 'high' && (

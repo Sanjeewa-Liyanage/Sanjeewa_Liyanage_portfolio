@@ -2,9 +2,11 @@ import CyberMetropolis from '@/components/CyberMetropolis';
 import ProfileCard from '@/components/ProfileCard';
 import ApiTester from '@/components/ApiTester';
 import { getPortfolioData } from '@/lib/storage';
+import { getContributionSkyline, githubUsernameFromUrl } from '@/lib/github';
 
 export default async function Home() {
   const data = await getPortfolioData();
+  const skyline = data ? await getContributionSkyline(githubUsernameFromUrl(data.profile?.github)) : null;
 
   if (!data) {
     return (
@@ -113,7 +115,7 @@ export default async function Home() {
           <span><span className="text-neon-cyan">#</span> CYBER_METROPOLIS</span>
           <span className="text-xs text-neon-emerald/50 animate-pulse">SYSTEM_OPTIMIZED</span>
         </h2>
-        <CyberMetropolis projects={data.projects} experiences={data.experience} skills={data.skills} education={data.profile.education} />
+        <CyberMetropolis projects={data.projects} experiences={data.experience} skills={data.skills} education={data.profile.education} skyline={skyline} profileName={data.profile.name} />
       </section>
 
       {/* CONTACT SECTION */}

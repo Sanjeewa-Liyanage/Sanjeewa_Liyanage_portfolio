@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { Map as MapIcon, Play, Radio } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import type { ContributionSkyline } from '@/lib/github';
 
 const UnifiedCity = dynamic(() => import('./UnifiedCity'), {
   ssr: false,
@@ -21,6 +22,8 @@ interface CyberMetropolisProps {
   experiences?: unknown[];
   skills?: unknown[];
   education?: unknown[];
+  skyline?: ContributionSkyline | null;
+  profileName?: string;
 }
 
 export default function CyberMetropolis(props: CyberMetropolisProps) {
