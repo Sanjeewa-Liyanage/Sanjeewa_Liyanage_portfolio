@@ -1,20 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getPortfolioData, updatePortfolioData } from '@/lib/storage';
+import { updatePortfolioData } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
 
 const ADMIN_PASSKEY = process.env.ADMIN_PASSKEY || 'sudo';
-
-// GET the current portfolio data
-export async function GET() {
-  const data = await getPortfolioData();
-  
-  if (!data) {
-    return NextResponse.json({ error: 'Failed to load data' }, { status: 500 });
-  }
-  
-  return NextResponse.json(data);
-}
 
 // PUT to update the portfolio data (Requires Authentication)
 export async function PUT(request: Request) {

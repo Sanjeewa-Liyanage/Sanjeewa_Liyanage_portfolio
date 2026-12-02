@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Terminal, X, Save, Plus, Trash2, Upload, Download } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import portfolioDataJson from '../../data/portfolio.json';
 
 export default function AdminOverlay() {
   const [isOpen, setIsOpen] = useState(false);
@@ -11,7 +12,7 @@ export default function AdminOverlay() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authError, setAuthError] = useState('');
 
-  const [portfolioData, setPortfolioData] = useState<any>(null);
+  const [portfolioData, setPortfolioData] = useState<any>(portfolioDataJson);
   const [isSaving, setIsSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<'profile' | 'projects' | 'skills' | 'experience'>('profile');
   const router = useRouter();
@@ -26,15 +27,6 @@ export default function AdminOverlay() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
-
-  useEffect(() => {
-    if (isOpen && isAuthenticated && !portfolioData) {
-      fetch('/api/portfolio')
-        .then(res => res.json())
-        .then(data => setPortfolioData(data))
-        .catch(err => console.error(err));
-    }
-  }, [isOpen, isAuthenticated, portfolioData]);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();

@@ -1,22 +1,11 @@
 import CyberMetropolis from '@/components/CyberMetropolis';
 import ProfileCard from '@/components/ProfileCard';
 import ApiTester from '@/components/ApiTester';
-import { getPortfolioData } from '@/lib/storage';
 import { getContributionSkyline, githubUsernameFromUrl } from '@/lib/github';
+import data from '../../data/portfolio.json';
 
 export default async function Home() {
-  const data = await getPortfolioData();
-  const skyline = data ? await getContributionSkyline(githubUsernameFromUrl(data.profile?.github)) : null;
-
-  if (!data) {
-    return (
-      <main className="min-h-screen flex items-center justify-center p-8">
-        <div className="glass-panel p-8 text-center text-neon-cyan font-mono animate-pulse">
-          SYSTEM ERROR: UNABLE TO LOAD PORTFOLIO_DATA.JSON
-        </div>
-      </main>
-    );
-  }
+  const skyline = await getContributionSkyline(githubUsernameFromUrl(data.profile?.github));
 
   const jsonLd = {
     "@context": "https://schema.org",
