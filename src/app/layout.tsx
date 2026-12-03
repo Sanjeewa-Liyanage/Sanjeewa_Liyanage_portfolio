@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -15,12 +16,12 @@ const geistMono = Geist_Mono({
 import AdminOverlay from "@/components/AdminOverlay";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://sanjeewa-liyanage.netlify.app/"),
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "Sanjeewa Liyanage | Prabath Sanjeewa | Full Stack Developer",
+    default: "Sanjeewa Liyanage | Full-Stack Developer",
     template: "%s | Sanjeewa Liyanage"
   },
-  description: "Portfolio of Sanjeewa Liyanage (Prabath Sanjeewa Liyanage). Full-Stack Developer and IT undergraduate at Uva Wellassa University. Experienced at UnicusX, Web Wizards, and CSI Dev Team. Creator of The Maths Class LMS and Stock Analyzing Python Model.",
+  description: SITE_DESCRIPTION,
   keywords: [
     "Sanjeewa Liyanage", 
     "Prabath Sanjeewa", 
@@ -35,23 +36,35 @@ export const metadata: Metadata = {
     "MCS Computer Systems",
     "CSI Dev Team"
   ],
-  authors: [{ name: "Sanjeewa Liyanage", url: "https://sanjeewa-liyanage.netlify.app/" }],
+  authors: [{ name: "Sanjeewa Liyanage", url: SITE_URL }],
   creator: "Sanjeewa Liyanage",
+  publisher: "Sanjeewa Liyanage",
   openGraph: {
     type: "website",
     locale: "en_US",
-    url: "https://sanjeewa-liyanage.netlify.app/",
-    title: "Sanjeewa Liyanage (Prabath Sanjeewa) | Full Stack Developer",
-    description: "Portfolio of Sanjeewa Liyanage. Full-Stack Developer and IT undergraduate at Uva Wellassa University of Sri Lanka.",
-    siteName: "Sanjeewa Liyanage Portfolio",
+    url: SITE_URL,
+    title: "Sanjeewa Liyanage | Full-Stack Developer",
+    description: SITE_DESCRIPTION,
+    siteName: SITE_NAME,
   },
   twitter: {
     card: "summary_large_image",
-    title: "Sanjeewa Liyanage (Prabath Sanjeewa) | Full Stack Developer",
-    description: "Portfolio of Sanjeewa Liyanage. Full-Stack Developer and IT undergraduate at Uva Wellassa University of Sri Lanka.",
+    title: "Sanjeewa Liyanage | Full-Stack Developer",
+    description: SITE_DESCRIPTION,
   },
   alternates: {
-    canonical: "https://sanjeewa-liyanage.netlify.app/"
+    canonical: "/"
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
   },
   verification: {
     google: "ww4_nUKEpfUBEbA7Ca5gW4Y67TJfnfJv7xbm3w0ERtg",

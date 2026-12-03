@@ -2,6 +2,7 @@ import CyberMetropolis from '@/components/CyberMetropolis';
 import ProfileCard from '@/components/ProfileCard';
 import ApiTester from '@/components/ApiTester';
 import { getContributionSkyline, githubUsernameFromUrl } from '@/lib/github';
+import { SITE_DESCRIPTION, SITE_URL } from '@/lib/site';
 import data from '../../data/portfolio.json';
 
 export default async function Home() {
@@ -13,7 +14,13 @@ export default async function Home() {
     "name": "Sanjeewa Liyanage",
     "alternateName": ["Prabath Sanjeewa", "Prabath Liyanage", "Prabath Sanjeewa Liyanage"],
     "jobTitle": "Full-Stack Developer",
-    "url": "https://sanjeewa-liyanage.netlify.app/",
+    "url": SITE_URL,
+    "mainEntityOfPage": SITE_URL,
+    "image": `${SITE_URL}/sanjeewa_pro.png`,
+    "description": SITE_DESCRIPTION,
+    "email": data.profile.email,
+    "sameAs": [data.profile.github, data.profile.linkedin],
+    "knowsAbout": data.skills.map((skill) => skill.name),
     "alumniOf": [
       {
         "@type": "CollegeOrUniversity",
@@ -74,7 +81,9 @@ export default async function Home() {
     <main className="min-h-screen p-4 md:p-8 max-w-[1600px] w-full mx-auto space-y-16">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c'),
+        }}
       />
       {/* HEADER */}
       <header className="flex items-center justify-between py-4 border-b border-white/10">

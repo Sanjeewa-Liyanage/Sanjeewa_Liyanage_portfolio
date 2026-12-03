@@ -1,12 +1,13 @@
 import { MetadataRoute } from 'next';
+import { SITE_URL } from '@/lib/site';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     {
-      url: 'https://sanjeewa-liyanage.netlify.app/',
-      lastModified: new Date(),
+      url: SITE_URL,
       changeFrequency: 'weekly',
       priority: 1,
+      images: [`${SITE_URL}/sanjeewa_pro.png`],
     },
   ];
 }

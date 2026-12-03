@@ -173,9 +173,9 @@ export default function ProfileCard({ profile }: { profile: Profile }) {
             <div className="text-xs font-mono text-neon-cyan/60 tracking-[0.3em] mb-2 uppercase">
               &gt; sys.identify()
             </div>
-            <h1 className="text-4xl md:text-5xl font-black tracking-tighter text-white mb-2 drop-shadow-[0_0_20px_rgba(0,243,255,0.3)]">
+            <h3 className="text-4xl md:text-5xl font-black tracking-tighter text-white mb-2 drop-shadow-[0_0_20px_rgba(0,243,255,0.3)]">
               {profile.name}
-            </h1>
+            </h3>
             <p className="text-lg font-mono text-neon-emerald">
               <TypingText text={`> ${profile.title}`} speed={40} />
             </p>
