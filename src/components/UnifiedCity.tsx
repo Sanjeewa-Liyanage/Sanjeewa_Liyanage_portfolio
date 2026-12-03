@@ -3,10 +3,15 @@
 import { useRef, useState, useMemo, useEffect, useLayoutEffect, useCallback } from 'react';
 import type { MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Box, Html, Stars, Text, CameraControls, Line, Edges } from '@react-three/drei';
+import { Billboard, Html, Stars, Text, CameraControls, Line, PerformanceMonitor } from '@react-three/drei';
 import { EffectComposer, Bloom, Noise, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import type { ContributionSkyline } from '@/lib/github';
+import { ARCHETYPES, DISTRICTS, TRACK_RADIUS, centroidAnchor, landmarkSeedAngle, layoutLandmarks, resolveLandmark } from '@/lib/landmarks';
+import type { Anchor, DistrictId, LandmarkSpec, Obstacle, PlacedLandmark } from '@/lib/landmarks';
+import { Landmark, ThinEdges, WorkerRobot, landmarkTop } from './city/Landmark';
+import { Courier } from './city/Courier';
+import type { CourierEvent, CourierStop } from './city/Courier';
 import {
   Briefcase,
   ChevronLeft,
@@ -33,9 +38,9 @@ const TOUR_STEPS = [
     description: 'A living map of projects, experience, education, and technical systems.',
   },
   {
-    eyebrow: 'MISSION 01 // PROJECT CORE',
-    title: 'Built systems, not mock concepts',
-    description: 'The central district contains completed products, active builds, and ongoing research.',
+    eyebrow: 'MISSION 01 // PROJECT DISTRICTS',
+    title: 'Every project is a landmark',
+    description: 'Each build gets its own landmark in the district that fits it. Follow the light beams to find them all.',
   },
   {
     eyebrow: 'MISSION 02 // CAREER TRANSIT',
@@ -53,6 +58,12 @@ const TOUR_STEPS = [
     description: 'Continue exploring freely or transmit a message from the contact terminal.',
   },
 ] as const;
+
+const EDUCATION_RADIUS = 35;
+
+function educationAngle(index: number, count: number) {
+  return (index / (count || 1)) * Math.PI * 2 + Math.PI / 4;
+}
 
 function normalizeTechnology(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -91,7 +102,7 @@ interface SkylineBuilding {
 }
 
 /** Builds the full city skyline: 52 GitHub weeks in a ring plus filler towers. */
-function buildSkyline(weeks: number[] | null): SkylineBuilding[] {
+function buildSkyline(weeks: number[] | null, avoid: Obstacle[] = [], clusters: { x: number, z: number }[] = []): SkylineBuilding[] {
   const random = mulberry32(1337);
   const buildings: SkylineBuilding[] = [];
   const max = weeks ? Math.max(1, ...weeks) : 1;
@@ -115,21 +126,44 @@ function buildSkyline(weeks: number[] | null): SkylineBuilding[] {
     });
   }
 
-  // Inner district towers (inside the train ring, clear of the project core).
+  // Inner district towers (inside the train ring), kept clear of the project landmarks.
+  const fillerFits = (x: number, z: number, size: number) => {
+    const r = Math.hypot(x, z);
+    if (r < 9.5 || Math.abs(r - 22) < 2.2 + size) return false;
+    return avoid.every((o) => Math.hypot(o.x - x, o.z - z) >= o.r + size + 0.8)
+      && buildings.every((b) => b.kind === 1 || Math.hypot(b.x - x, b.z - z) >= Math.max(b.width, b.depth) / 2 + size + 0.4);
+  };
+  const pushFiller = (x: number, z: number, width: number, depth: number, height: number) => buildings.push({
+    x, z, width, depth, height,
+    rotationY: 0,
+    activity: 0.2 + random() * 0.4,
+    kind: 0,
+    seed: random(),
+  });
   for (let i = 0; i < 7; i++) {
     const angle = random() * Math.PI * 2;
     const radius = 11 + random() * 7;
-    buildings.push({
-      x: Math.sin(angle) * radius,
-      z: Math.cos(angle) * radius,
-      width: 1.5 + random(),
-      depth: 1.5 + random(),
-      height: 3 + random() * 9,
-      rotationY: 0,
-      activity: 0.2 + random() * 0.4,
-      kind: 0,
-      seed: random(),
-    });
+    const width = 1.5 + random();
+    const depth = 1.5 + random();
+    const height = 3 + random() * 9;
+    const x = Math.sin(angle) * radius;
+    const z = Math.cos(angle) * radius;
+    if (fillerFits(x, z, Math.max(width, depth) / 2)) pushFiller(x, z, width, depth, height);
+  }
+
+  // Financial district: a dense cluster of towers around each finance landmark.
+  for (const cluster of clusters) {
+    for (let i = 0; i < 6; i++) {
+      // Spread around the back half of the landmark (away from the centre) so its front stays visible.
+      const outward = Math.atan2(cluster.x, cluster.z);
+      const angle = outward + (random() - 0.5) * Math.PI * 1.3;
+      const distance = 4.8 + random() * 3;
+      const width = 1.1 + random() * 0.8;
+      const height = 4 + random() * 6;
+      const x = cluster.x + Math.sin(angle) * distance;
+      const z = cluster.z + Math.cos(angle) * distance;
+      if (fillerFits(x, z, width / 2 + 0.1)) pushFiller(x, z, width, width, height);
+    }
   }
 
   // Low outer belt behind the GitHub ring for depth.
@@ -668,21 +702,24 @@ function EducationBuilding({ position, rotation, color, name, type }: any) {
 // PROJECTS & OTHERS
 // ==========================================
 
-function ProjectHUD({ project, color, onSelect, isSelected }: any) {
+function ProjectHUD({ project, color, onSelect, isSelected, labelY = 6 }: any) {
   return (
     <>
       {!isSelected && (
-        <Text
-          position={[0, 6, 0]}
-          fontSize={0.5}
-          color="#ffffff"
-          anchorX="center"
-          anchorY="bottom"
-          outlineWidth={0.05}
-          outlineColor={color}
-        >
-          {project.title}
-        </Text>
+        <Billboard position={[0, labelY, 0]}>
+          <Text
+            fontSize={0.5}
+            maxWidth={9}
+            textAlign="center"
+            color="#ffffff"
+            anchorX="center"
+            anchorY="bottom"
+            outlineWidth={0.05}
+            outlineColor={color}
+          >
+            {project.title}
+          </Text>
+        </Billboard>
       )}
       {isSelected && (
         <Html distanceFactor={12} position={[2, 3, 0]} center zIndexRange={[100, 0]}>
@@ -739,79 +776,6 @@ function ProjectHUD({ project, color, onSelect, isSelected }: any) {
   );
 }
 
-function ProjectBuilding({ project, position, color, onSelect, isSelected, isRelated = false }: any) {
-  const [hovered, setHovered] = useState(false);
-  const meshRef = useRef<THREE.Mesh>(null);
-  const glowRef = useRef<THREE.Mesh>(null);
-
-  useFrame((state) => {
-    if (glowRef.current) glowRef.current.rotation.y += 0.01;
-    if (meshRef.current) meshRef.current.position.y = 2 + Math.sin(state.clock.elapsedTime * 1.5 + position[0]) * 0.2;
-  });
-
-  return (
-    <group position={position}>
-      <Box
-        ref={meshRef}
-        args={[1.5, 4, 1.5]}
-        position={[0, 2, 0]}
-        onPointerOver={(e) => { e.stopPropagation(); setHovered(true); document.body.style.cursor = 'pointer'; }}
-        onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto'; }}
-        onClick={(e) => { e.stopPropagation(); onSelect(project); }}
-      >
-        <meshStandardMaterial
-          color={color}
-          emissive={color}
-          emissiveIntensity={hovered || isSelected ? 3 : isRelated ? 2.2 : 0.8}
-          metalness={0.8}
-          roughness={0.2}
-          wireframe={isSelected}
-        />
-      </Box>
-      <mesh ref={glowRef} position={[0, 2, 0]}>
-        <cylinderGeometry args={[1.3, 1.3, 5, 8]} />
-        <meshBasicMaterial color={color} transparent opacity={hovered || isRelated ? 0.4 : 0.1} wireframe />
-      </mesh>
-      <ProjectHUD project={project} color={color} onSelect={onSelect} isSelected={isSelected} />
-    </group>
-  );
-}
-
-function WorkerRobot({ position, color, phase, walking = false, patrolRadius = 4, pivotPoint = [0,0,0] }: any) {
-  const ref = useRef<THREE.Group>(null);
-  useFrame((state) => {
-    if (ref.current) {
-      if (walking) {
-        const speed = 0.5;
-        const angle = state.clock.elapsedTime * speed + phase;
-        const px = pivotPoint[0] + Math.sin(angle) * patrolRadius;
-        const pz = pivotPoint[2] + Math.cos(angle) * patrolRadius;
-        const py = pivotPoint[1] + Math.abs(Math.sin(state.clock.elapsedTime * 5 + phase)) * 0.1;
-        ref.current.position.set(px, py, pz);
-        const nextAngle = angle + 0.1;
-        const nx = pivotPoint[0] + Math.sin(nextAngle) * patrolRadius;
-        const nz = pivotPoint[2] + Math.cos(nextAngle) * patrolRadius;
-        ref.current.lookAt(nx, py, nz);
-      } else {
-        ref.current.rotation.y = state.clock.elapsedTime * 2 + phase;
-        ref.current.position.y = position[1] + Math.abs(Math.sin(state.clock.elapsedTime * 5 + phase)) * 0.1;
-      }
-    }
-  });
-  return (
-    <group position={walking ? [0,0,0] : position} ref={ref}>
-      <mesh position={[0, 0.2, 0]}>
-        <boxGeometry args={[0.2, 0.4, 0.2]} />
-        <meshStandardMaterial color="#444" />
-      </mesh>
-      <mesh position={[0, 0.5, 0]}>
-        <sphereGeometry args={[0.12]} />
-        <meshBasicMaterial color={color} />
-      </mesh>
-    </group>
-  );
-}
-
 // ==========================================
 // POWER GRID (SKILLS)
 // ==========================================
@@ -853,7 +817,7 @@ function SubStation({ position, color, skill, onSelect, isSelected }: any) {
       <mesh onClick={handleClick} onPointerOver={(e) => { e.stopPropagation(); setHovered(true); document.body.style.cursor = 'pointer'; }} onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto'; }} position={[0, 0.5, 0]}>
         <boxGeometry args={[1.5, 1, 1.5]} />
         <meshStandardMaterial color="#111" metalness={0.8} roughness={0.3} />
-        <Edges color={hovered || isSelected ? '#ffffff' : color} transparent opacity={0.6} />
+        <ThinEdges color={hovered || isSelected ? '#ffffff' : color} transparent opacity={0.6} />
       </mesh>
       <mesh position={[0, 1.2, 0]}>
         <boxGeometry args={[0.5, 0.5, 0.5]} />
@@ -887,7 +851,7 @@ function PowerStation({ position, color, category, robotsCount = 3, subStations 
       <mesh position={[0, 1.5, 0]}>
         <cylinderGeometry args={[2.5, 3.5, 3, 8]} />
         <meshStandardMaterial color="#0a0a0f" metalness={0.9} roughness={0.2} wireframe={isSelected} />
-        <Edges color={hovered || isSelected ? '#ffffff' : color} opacity={0.5} transparent />
+        <ThinEdges color={hovered || isSelected ? '#ffffff' : color} opacity={0.5} transparent />
       </mesh>
       <mesh ref={coreRef} position={[0, 4, 0]}>
         <cylinderGeometry args={[1, 1, 2, 6]} />
@@ -903,7 +867,7 @@ function PowerStation({ position, color, category, robotsCount = 3, subStations 
         </Text>
       )}
       {Array.from({ length: robotsCount }).map((_, i) => (
-        <WorkerRobot key={i} position={[0, 0, 0]} color={color} phase={(Math.PI * 2 / robotsCount) * i} walking={true} patrolRadius={4.5} pivotPoint={[0, 0, 0]} />
+        <WorkerRobot key={i} color={color} phase={(Math.PI * 2 / robotsCount) * i} walking patrolRadius={4.5} />
       ))}
       
       {isSelected && (
@@ -953,142 +917,6 @@ function PowerGridLine({ start, end, color, isActive = false }: { start: [number
     }
   });
   return <Line ref={lineRef} points={points} color={isActive ? '#ffffff' : color} lineWidth={isActive ? 4 : 2} opacity={isActive ? 1 : 0.3} transparent dashed dashSize={0.5} gapSize={0.5} />;
-}
-
-function ConstructionBuilding({ project, position, color, onSelect, isSelected, isRelated = false }: any) {
-  const [hovered, setHovered] = useState(false);
-  const groupRef = useRef<THREE.Group>(null);
-  const craneRef = useRef<THREE.Group>(null);
-  
-  useFrame((state) => {
-    if (groupRef.current) groupRef.current.position.y = Math.sin(state.clock.elapsedTime * 1.5 + position[0]) * 0.1;
-    if (craneRef.current) craneRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.5) * 1.5;
-  });
-
-  return (
-    <group position={position}>
-      <group 
-        ref={groupRef}
-        onPointerOver={(e) => { e.stopPropagation(); setHovered(true); document.body.style.cursor = 'pointer'; }}
-        onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto'; }}
-        onClick={(e) => { e.stopPropagation(); onSelect(project); }}
-      >
-        <mesh position={[0, 1, 0]}>
-          <boxGeometry args={[1.5, 2, 1.5]} />
-          <meshStandardMaterial color="#222" metalness={0.8} roughness={0.2} wireframe={isSelected} />
-        </mesh>
-        <mesh position={[0, 3, 0]}>
-          <boxGeometry args={[1.6, 2, 1.6]} />
-          <meshBasicMaterial color={color} wireframe transparent opacity={hovered || isSelected || isRelated ? 0.9 : 0.4} />
-        </mesh>
-        <group ref={craneRef} position={[0.6, 4, 0]}>
-          <mesh position={[0, 0.5, 0]}>
-            <boxGeometry args={[0.1, 1, 0.1]} />
-            <meshStandardMaterial color="#eb9800" />
-          </mesh>
-          <mesh position={[-0.5, 1, 0]}>
-            <boxGeometry args={[1.5, 0.1, 0.1]} />
-            <meshStandardMaterial color="#eb9800" />
-          </mesh>
-          <mesh position={[-1, 0.5, 0]}>
-            <cylinderGeometry args={[0.01, 0.01, 1]} />
-            <meshBasicMaterial color="#ffffff" />
-          </mesh>
-          <mesh position={[-1, 0, 0]}>
-            <boxGeometry args={[0.2, 0.2, 0.2]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
-        </group>
-        <WorkerRobot position={[0.9, 0, 0.9]} color={color} phase={0} />
-        <WorkerRobot position={[-0.9, 2, 0]} color={color} phase={1.5} />
-        <WorkerRobot position={[0, 4.1, 0.5]} color={color} phase={3} />
-      </group>
-      <ProjectHUD project={project} color={color} onSelect={onSelect} isSelected={isSelected} />
-    </group>
-  );
-}
-
-function ResearchLab({ project, position, color, onSelect, isSelected, isOngoing = false, isRelated = false }: any) {
-  const [hovered, setHovered] = useState(false);
-  const groupRef = useRef<THREE.Group>(null);
-  const ringRef = useRef<THREE.Mesh>(null);
-  const craneRef = useRef<THREE.Group>(null);
-  
-  useFrame((state) => {
-    if (groupRef.current) {
-      groupRef.current.position.y = Math.sin(state.clock.elapsedTime * 1.5 + position[0]) * 0.1;
-    }
-    if (ringRef.current) {
-      ringRef.current.rotation.y = state.clock.elapsedTime;
-      ringRef.current.rotation.z = Math.sin(state.clock.elapsedTime * 2) * 0.2;
-    }
-    if (isOngoing && craneRef.current) {
-      craneRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.5) * 1.5;
-    }
-  });
-
-  return (
-    <group position={position}>
-      <group 
-        ref={groupRef}
-        onPointerOver={(e) => { e.stopPropagation(); setHovered(true); document.body.style.cursor = 'pointer'; }}
-        onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto'; }}
-        onClick={(e) => { e.stopPropagation(); onSelect(project); }}
-      >
-        <mesh position={[0, 0.5, 0]}>
-          <cylinderGeometry args={[1.5, 1.5, 1, 16]} />
-          <meshStandardMaterial color={isOngoing ? "#222" : "#111"} metalness={isOngoing ? 0.8 : 0.9} roughness={isOngoing ? 0.2 : 0.1} wireframe={isSelected} />
-        </mesh>
-        
-        {isOngoing ? (
-          <mesh position={[0, 1, 0]}>
-            <sphereGeometry args={[1.4, 16, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
-            <meshBasicMaterial color={color} wireframe transparent opacity={0.3} />
-          </mesh>
-        ) : (
-          <mesh position={[0, 1, 0]}>
-            <sphereGeometry args={[1.4, 16, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
-            <meshStandardMaterial color="#ffffff" transparent opacity={0.3} roughness={0} metalness={0.1} emissive={color} emissiveIntensity={hovered || isSelected ? 1 : isRelated ? 0.8 : 0.2} depthWrite={false} />
-          </mesh>
-        )}
-
-        <mesh position={[0, 1, 0]}>
-          <cylinderGeometry args={[0.3, 0.3, 1.5]} />
-          <meshBasicMaterial color={color} />
-        </mesh>
-
-        <mesh ref={ringRef} position={[0, 1.5, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[1.8, 0.05, 16, 32]} />
-          <meshBasicMaterial color={color} transparent={isOngoing} opacity={isOngoing ? 0.5 : 1} />
-        </mesh>
-
-        {!isOngoing && (
-          <>
-            <mesh position={[1, 1, 1]} rotation={[0.2, 0.2, 0]}><cylinderGeometry args={[0.02, 0.02, 1.5]} /><meshStandardMaterial color="#aaa" /></mesh>
-            <mesh position={[1, 1.75, 1]} rotation={[0.2, 0.2, 0]}><sphereGeometry args={[0.1]} /><meshBasicMaterial color="#ff0055" /></mesh>
-          </>
-        )}
-
-        {isOngoing && (
-          <>
-            <mesh position={[0, 1, 0]}>
-              <cylinderGeometry args={[1.6, 1.6, 2, 16]} />
-              <meshBasicMaterial color={color} wireframe transparent opacity={hovered || isSelected ? 0.8 : 0.4} />
-            </mesh>
-            <group ref={craneRef} position={[0.8, 2.5, 0]}>
-              <mesh position={[0, 0.5, 0]}><boxGeometry args={[0.1, 1, 0.1]} /><meshStandardMaterial color="#eb9800" /></mesh>
-              <mesh position={[-0.5, 1, 0]}><boxGeometry args={[1.5, 0.1, 0.1]} /><meshStandardMaterial color="#eb9800" /></mesh>
-              <mesh position={[-1, 0.5, 0]}><cylinderGeometry args={[0.01, 0.01, 1]} /><meshBasicMaterial color="#ffffff" /></mesh>
-              <mesh position={[-1, 0, 0]}><boxGeometry args={[0.2, 0.2, 0.2]} /><meshStandardMaterial color={color} /></mesh>
-            </group>
-            <WorkerRobot position={[1.2, 0, 1.2]} color={color} phase={0} />
-            <WorkerRobot position={[-1.2, 0, -0.5]} color={color} phase={1.5} />
-          </>
-        )}
-      </group>
-      <ProjectHUD project={project} color={color} onSelect={onSelect} isSelected={isSelected} />
-    </group>
-  );
 }
 
 function HoverCar({ speed = 0.4, color = "#00f3ff", radiusX = 16, radiusZ = 12, yOffset = 4, reverse = false, phase = 0 }) {
@@ -1257,19 +1085,19 @@ function ClockTower({ color = '#00f3ff', reducedMotion = false }: { color?: stri
       <mesh position={[0, 1, 0]}>
         <cylinderGeometry args={[4, 5, 2, 8]} />
         <meshStandardMaterial color="#0a0a0f" metalness={0.9} roughness={0.2} />
-        <Edges color={color} opacity={0.5} transparent />
+        <ThinEdges color={color} opacity={0.5} transparent />
       </mesh>
       <mesh position={[0, 2.5, 0]}>
         <cylinderGeometry args={[3, 4, 1, 8]} />
         <meshStandardMaterial color="#0a0a0f" metalness={0.9} roughness={0.2} />
-        <Edges color={color} opacity={0.5} transparent />
+        <ThinEdges color={color} opacity={0.5} transparent />
       </mesh>
 
       {/* Shaft with neon corner strips */}
       <mesh position={[0, 7, 0]}>
         <boxGeometry args={[2.8, 8, 2.8]} />
         <meshStandardMaterial color="#0b0b14" metalness={0.8} roughness={0.3} />
-        <Edges color={color} opacity={0.35} transparent />
+        <ThinEdges color={color} opacity={0.35} transparent />
       </mesh>
       {[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([sx, sz]) => (
         <mesh key={`${sx}${sz}`} position={[sx * 1.42, 7, sz * 1.42]}>
@@ -1282,7 +1110,7 @@ function ClockTower({ color = '#00f3ff', reducedMotion = false }: { color?: stri
       <mesh position={[0, housingY, 0]}>
         <boxGeometry args={[housingSize, housingSize, housingSize]} />
         <meshStandardMaterial color="#07070d" metalness={0.9} roughness={0.2} />
-        <Edges color={color} opacity={0.9} transparent />
+        <ThinEdges color={color} opacity={0.9} transparent />
       </mesh>
       {faces.map((face, i) => (
         <mesh key={i} position={face.position} rotation={face.rotation}>
@@ -1295,7 +1123,7 @@ function ClockTower({ color = '#00f3ff', reducedMotion = false }: { color?: stri
       <mesh position={[0, housingY + housingSize / 2 + 1.75, 0]} rotation={[0, Math.PI / 4, 0]}>
         <coneGeometry args={[3.5, 3.5, 4]} />
         <meshStandardMaterial color="#0a0a12" metalness={0.9} roughness={0.2} />
-        <Edges color={color} opacity={0.8} transparent />
+        <ThinEdges color={color} opacity={0.8} transparent />
       </mesh>
       <mesh position={[0, housingY + housingSize / 2 + 4.6, 0]}>
         <cylinderGeometry args={[0.06, 0.06, 3, 6]} />
@@ -1314,8 +1142,23 @@ function ClockTower({ color = '#00f3ff', reducedMotion = false }: { color?: stri
 // UNIFIED SCENE CONTROLLER
 // ==========================================
 
-function SceneController({ projects, experiences, skills, education, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange, tourExperienceIndex, quality, reducedMotion, skyline, profileName }: any) {
+function SceneController({ projects, experiences, skills, education, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange, tourExperienceIndex, quality, reducedMotion, skyline, profileName, courierPaused = false, courierSkip = 0, onCourierEvent }: any) {
   const controlsRef = useRef<CameraControls>(null);
+  const lite = quality !== 'high';
+
+  // Landmarks are memoised; hand them a select callback whose identity never changes.
+  const selectProjectRef = useRef(onSelectProject);
+  useEffect(() => { selectProjectRef.current = onSelectProject; }, [onSelectProject]);
+  const selectProject = useCallback((project: unknown) => selectProjectRef.current(project), []);
+
+  // Courier robot: which landmark it is parked at (lights it up), forwarded to the page.
+  const [courierParkedId, setCourierParkedId] = useState<string | null>(null);
+  const courierEventRef = useRef(onCourierEvent);
+  useEffect(() => { courierEventRef.current = onCourierEvent; }, [onCourierEvent]);
+  const handleCourierEvent = useCallback((event: CourierEvent) => {
+    setCourierParkedId(event.phase === 'arrived' ? event.id : null);
+    courierEventRef.current?.(event);
+  }, []);
   
   const [currentIndex, setCurrentIndex] = useState(-1);
   const trainAngleRef = useRef(0);
@@ -1324,17 +1167,6 @@ function SceneController({ projects, experiences, skills, education, selectedPro
 
   const activeColorIndex = Math.max(0, currentIndex) % COLORS.length;
   const activeColor = COLORS[activeColorIndex];
-
-  // Map Projects to center circle (radius = 7)
-  const projectPositions = useMemo(() => {
-    const positions: Record<string, [number, number, number]> = {};
-    const radius = 7;
-    projects.forEach((proj: any, i: number) => {
-      const angle = (i / projects.length) * Math.PI * 2;
-      positions[proj.id] = [Math.sin(angle) * radius, 0, Math.cos(angle) * radius];
-    });
-    return positions;
-  }, [projects]);
 
   // Companies layout around the track (Track radius = 22, companies at radius = 26)
   const companyPositions = useMemo(() => {
@@ -1377,6 +1209,154 @@ function SceneController({ projects, experiences, skills, education, selectedPro
     return grid;
   }, [skills]);
 
+  // Project landmarks: resolve each project's kit spec, then place it in its district.
+  const landmarkSpecs = useMemo(() => {
+    const specs: Record<string, LandmarkSpec> = {};
+    projects.forEach((project: any) => { specs[project.id] = resolveLandmark(project); });
+    return specs;
+  }, [projects]);
+
+  const landmarkLayout = useMemo(() => {
+    const plantPositions = new Map<string, [number, number, number]>();
+    const obstacles: Obstacle[] = [{ x: 0, z: 0, r: 5.2 }]; // clock tower plinth
+    for (const station of powerGrid as any[]) {
+      obstacles.push({ x: station.position[0], z: station.position[2], r: 5.5 });
+      for (const sub of station.subStations) {
+        obstacles.push({ x: sub.position[0], z: sub.position[2], r: 1.2 });
+        plantPositions.set(normalizeTechnology(sub.skill.name), sub.position);
+      }
+    }
+    for (const company of companyPositions) obstacles.push({ x: company.x, z: company.z, r: 3 });
+    const educationCount = education?.length || 0;
+    for (let i = 0; i < educationCount; i++) {
+      const angle = educationAngle(i, educationCount);
+      obstacles.push({ x: Math.sin(angle) * EDUCATION_RADIUS, z: Math.cos(angle) * EDUCATION_RADIUS, r: 3 });
+    }
+
+    const campusAngle = educationCount > 0 ? educationAngle(0, educationCount) : Math.PI / 4;
+    const devops = (powerGrid as any[]).find((station) => station.category === 'DevOps');
+    const infrastructureAngle = devops ? Math.atan2(devops.position[0], devops.position[2]) : -2.1;
+
+    const anchorFor = ({ id, spec }: { id: string, spec: LandmarkSpec }): Anchor => {
+      switch (spec.district) {
+        case 'plaza': return { angle: 0, radius: 14 };
+        case 'finance': return { angle: -0.95, radius: 14 };
+        case 'commerce': return { angle: 0.95, radius: 14 };
+        case 'campus': return { angle: campusAngle, radius: 30 };
+        case 'infrastructure': return { angle: infrastructureAngle, radius: 31 };
+        case 'innovation': return { angle: Math.PI + 0.5, radius: 50 };
+        default: {
+          // Tech corridor: sit between the skill plants that power the project.
+          const project = projects.find((item: any) => item.id === id);
+          const points = (project?.techStack ?? [])
+            .map((tech: string) => plantPositions.get(normalizeTechnology(tech)))
+            .filter((point: unknown): point is [number, number, number] => Boolean(point));
+          return centroidAnchor(points, 12, 32) ?? { angle: landmarkSeedAngle(spec), radius: 15 };
+        }
+      }
+    };
+
+    const placed = layoutLandmarks(
+      projects.map((project: any) => ({ id: project.id, spec: landmarkSpecs[project.id] })),
+      anchorFor,
+      obstacles,
+    );
+    return Object.fromEntries(placed.map((placement) => [placement.id, placement])) as Record<string, PlacedLandmark>;
+  }, [companyPositions, education, landmarkSpecs, powerGrid, projects]);
+
+  const projectPositions = useMemo(() => {
+    const positions: Record<string, [number, number, number]> = {};
+    for (const placement of Object.values(landmarkLayout)) positions[placement.id] = [placement.x, 0, placement.z];
+    return positions;
+  }, [landmarkLayout]);
+
+  // Ground signs naming each district, laid flat in front of its landmarks.
+  const districtSigns = useMemo(() => {
+    const groups = new Map<DistrictId, { placements: PlacedLandmark[], color: string }>();
+    projects.forEach((project: any, i: number) => {
+      const placement = landmarkLayout[project.id];
+      const spec = landmarkSpecs[project.id];
+      if (!placement || !spec || spec.district === 'tech' || spec.archetype === 'bridge') return;
+      const group = groups.get(spec.district) ?? { placements: [], color: COLORS[i % COLORS.length] };
+      group.placements.push(placement);
+      groups.set(spec.district, group);
+    });
+    return Array.from(groups, ([district, { placements, color }]) => {
+      const x = placements.reduce((sum, p) => sum + p.x, 0) / placements.length;
+      const z = placements.reduce((sum, p) => sum + p.z, 0) / placements.length;
+      const angle = Math.atan2(x, z);
+      const facesOutward = placements[0].radius < TRACK_RADIUS;
+      const footprint = Math.max(...placements.map((p) => ARCHETYPES[landmarkSpecs[p.id].archetype].footprint));
+      let radius = Math.hypot(x, z) + (facesOutward ? 1 : -1) * (footprint + 1.9);
+      if (Math.abs(radius - TRACK_RADIUS) < 1.3) radius = TRACK_RADIUS + (facesOutward ? -1.3 : 1.3);
+      return {
+        district,
+        color,
+        // Text reads upright for someone standing in front of the district, looking at it.
+        rotationY: facesOutward ? angle : angle + Math.PI,
+        position: [Math.sin(angle) * radius, 0.05, Math.cos(angle) * radius] as [number, number, number],
+      };
+    });
+  }, [landmarkLayout, landmarkSpecs, projects]);
+
+  // Footprints the filler towers must avoid; financial landmarks get a dense tower cluster.
+  const { landmarkObstacles, financeClusters } = useMemo(() => {
+    const landmarkObstacles: Obstacle[] = [];
+    const financeClusters: { x: number, z: number }[] = [];
+    for (const placement of Object.values(landmarkLayout)) {
+      const spec = landmarkSpecs[placement.id];
+      const footprint = ARCHETYPES[spec.archetype].footprint;
+      if (spec.archetype === 'bridge') {
+        for (const offset of [-3.6, 3.6]) {
+          const r = placement.radius + offset;
+          landmarkObstacles.push({ x: Math.sin(placement.angle) * r, z: Math.cos(placement.angle) * r, r: footprint });
+        }
+      } else {
+        landmarkObstacles.push({ x: placement.x, z: placement.z, r: footprint });
+      }
+      if (spec.district === 'finance') financeClusters.push({ x: placement.x, z: placement.z });
+    }
+    return { landmarkObstacles, financeClusters };
+  }, [landmarkLayout, landmarkSpecs]);
+
+  // Courier route: park in front of each landmark, visiting them in order around the city.
+  const courierStops = useMemo<CourierStop[]>(() => {
+    return Object.values(landmarkLayout)
+      .map((placement) => {
+        const spec = landmarkSpecs[placement.id];
+        if (spec.archetype === 'bridge') {
+          // Park under the skybridge, scanning the inner tower.
+          const inner = placement.radius - 3.6;
+          return { id: placement.id, x: placement.x, z: placement.z, lookX: Math.sin(placement.angle) * inner, lookZ: Math.cos(placement.angle) * inner, order: placement.angle };
+        }
+        const reach = ARCHETYPES[spec.archetype].footprint + 1.7;
+        const fx = Math.sin(placement.rotationY);
+        const fz = Math.cos(placement.rotationY);
+        return { id: placement.id, x: placement.x + fx * reach, z: placement.z + fz * reach, lookX: placement.x, lookZ: placement.z, order: placement.angle };
+      })
+      .sort((a, b) => ((a.order + Math.PI * 2) % (Math.PI * 2)) - ((b.order + Math.PI * 2) % (Math.PI * 2)))
+      .map(({ id, x, z, lookX, lookZ }) => ({ id, x, z, lookX, lookZ }));
+  }, [landmarkLayout, landmarkSpecs]);
+
+  // All centre-to-landmark roads in one thin line object (one draw call).
+  const roads = useMemo(() => {
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const color = new THREE.Color();
+    projects.forEach((project: any, i: number) => {
+      const placement = landmarkLayout[project.id];
+      if (!placement) return;
+      color.set(COLORS[i % COLORS.length]).multiplyScalar(0.45);
+      positions.push(0, 0.04, 0, placement.x, 0.04, placement.z);
+      colors.push(color.r, color.g, color.b, color.r, color.g, color.b);
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    return geometry;
+  }, [landmarkLayout, projects]);
+  useEffect(() => () => roads.dispose(), [roads]);
+
   const relatedProjectIds = useMemo(() => {
     if (!selectedSkillId) return new Set<string>();
     const selectedSkill = skills.find((skill: any) => skill.id === selectedSkillId);
@@ -1390,7 +1370,10 @@ function SceneController({ projects, experiences, skills, education, selectedPro
     );
   }, [projects, selectedSkillId, skills]);
 
-  const skylineBuildings = useMemo(() => buildSkyline(skyline?.weeks ?? null), [skyline]);
+  const skylineBuildings = useMemo(
+    () => buildSkyline(skyline?.weeks ?? null, landmarkObstacles, financeClusters),
+    [financeClusters, landmarkObstacles, skyline],
+  );
 
   // Rooftop holograms sit on GitHub-ring towers in the half of the city facing the default camera.
   const billboards = useMemo(() => {
@@ -1451,9 +1434,21 @@ function SceneController({ projects, experiences, skills, education, selectedPro
   // Handle free camera focusing on projects or skills when clicked
   useEffect(() => {
     if (controlsRef.current) {
-      if (selectedProjectId) {
-        const [x, y, z] = projectPositions[selectedProjectId];
-        controlsRef.current.setLookAt(x - 6, 5, z + 8, x, 3, z, !reducedMotion);
+      if (selectedProjectId && landmarkLayout[selectedProjectId]) {
+        // Frame the landmark from the side its front faces, slightly off-axis.
+        const placement = landmarkLayout[selectedProjectId];
+        const spec = landmarkSpecs[selectedProjectId];
+        const top = landmarkTop(spec);
+        // A bridge's span runs along its facing axis, so look at it side-on.
+        const viewY = placement.rotationY + (spec.archetype === 'bridge' ? Math.PI / 2 : 0);
+        const fx = Math.sin(viewY);
+        const fz = Math.cos(viewY);
+        const back = 11 + top * 0.9;
+        controlsRef.current.setLookAt(
+          placement.x + fx * back + fz * 5, 5 + top * 0.75, placement.z + fz * back - fx * 5,
+          placement.x, top * 0.45, placement.z,
+          !reducedMotion,
+        );
       } else if (selectedSkillId) {
         let foundPos: [number, number, number] | null = null;
         for (const station of powerGrid as any[]) {
@@ -1488,7 +1483,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
         controlsRef.current.setLookAt(0, 20, 45, 0, 0, 0, !reducedMotion);
       }
     }
-  }, [selectedProjectId, selectedSkillId, selectedStationCategory, projectPositions, powerGrid, tourExperienceIndex, companyPositions, reducedMotion]);
+  }, [selectedProjectId, selectedSkillId, selectedStationCategory, landmarkLayout, landmarkSpecs, powerGrid, tourExperienceIndex, companyPositions, reducedMotion]);
 
   // Sync state to UI
   useEffect(() => {
@@ -1558,21 +1553,49 @@ function SceneController({ projects, experiences, skills, education, selectedPro
       <TrainTrack radius={22} />
       <CyberTrain angleRef={trainAngleRef} activeColor={activeColor} radius={22} />
 
-      {/* Center Projects */}
+      {/* Project landmarks, spread across their districts */}
       {projects.map((proj: any, i: number) => {
-        const isSelected = selectedProjectId === proj.id;
-        const isRelated = relatedProjectIds.has(proj.id);
-        const color = COLORS[i % COLORS.length];
-        const position = projectPositions[proj.id];
-        
-        if (proj.type === 'research') {
-          return <ResearchLab key={proj.id} project={proj} position={position} color={color} isSelected={isSelected} isRelated={isRelated} onSelect={onSelectProject} isOngoing={proj.status === 'ongoing'} />;
-        } else if (proj.status === 'ongoing') {
-          return <ConstructionBuilding key={proj.id} project={proj} position={position} color={color} isSelected={isSelected} isRelated={isRelated} onSelect={onSelectProject} />;
-        } else {
-          return <ProjectBuilding key={proj.id} project={proj} position={position} color={color} isSelected={isSelected} isRelated={isRelated} onSelect={onSelectProject} />;
-        }
+        const placement = landmarkLayout[proj.id];
+        const spec = landmarkSpecs[proj.id];
+        if (!placement || !spec) return null;
+        return (
+          <Landmark
+            key={proj.id}
+            project={proj}
+            spec={spec}
+            placement={placement}
+            color={COLORS[i % COLORS.length]}
+            isSelected={selectedProjectId === proj.id}
+            isRelated={relatedProjectIds.has(proj.id)}
+            isVisited={courierParkedId === proj.id}
+            onSelect={selectProject}
+            reducedMotion={reducedMotion}
+            lite={lite}
+            Hud={ProjectHUD}
+          />
+        );
       })}
+      <lineSegments geometry={roads}>
+        <lineBasicMaterial vertexColors toneMapped={false} />
+      </lineSegments>
+      {/* The selected landmark's road lights up */}
+      {selectedProjectId && landmarkLayout[selectedProjectId] && (
+        <Line
+          points={[[0, 0.06, 0], [landmarkLayout[selectedProjectId].x, 0.06, landmarkLayout[selectedProjectId].z]]}
+          color="#ffffff"
+          lineWidth={2}
+          transparent
+          opacity={0.7}
+        />
+      )}
+      <Courier stops={courierStops} paused={courierPaused} skipSignal={courierSkip} reducedMotion={reducedMotion} onEvent={handleCourierEvent} />
+      {districtSigns.map((sign) => (
+        <group key={sign.district} position={sign.position} rotation={[0, sign.rotationY, 0]}>
+          <Text rotation={[-Math.PI / 2, 0, 0]} fontSize={0.75} letterSpacing={0.18} color={sign.color} anchorX="center" anchorY="middle" fillOpacity={0.75} outlineWidth={0.02} outlineColor="#000">
+            {`◆ ${DISTRICTS[sign.district].sign} ◆`}
+          </Text>
+        </group>
+      ))}
 
       {/* Perimeter Companies */}
       {companyPositions.map((cPos: any, i: number) => {
@@ -1591,9 +1614,9 @@ function SceneController({ projects, experiences, skills, education, selectedPro
 
       {/* Additional Landmarks */}
       {education?.map((edu: any, index: number) => {
-        const angle = (index / (education.length || 1)) * Math.PI * 2 + Math.PI / 4;
-        const x = Math.sin(angle) * 35;
-        const z = Math.cos(angle) * 35;
+        const angle = educationAngle(index, education.length);
+        const x = Math.sin(angle) * EDUCATION_RADIUS;
+        const z = Math.cos(angle) * EDUCATION_RADIUS;
         const rotationY = angle + Math.PI;
         return (
           <EducationBuilding 
@@ -1725,7 +1748,7 @@ function Spaceship() {
       <mesh scale={[1, 0.25, 1]}>
         <sphereGeometry args={[3.5, 32, 32]} />
         <meshStandardMaterial color="#111" metalness={0.9} roughness={0.2} />
-        <Edges color="#00f3ff" opacity={0.6} transparent />
+        <ThinEdges color="#00f3ff" opacity={0.6} transparent />
       </mesh>
       
       {/* Dome */}
@@ -1759,6 +1782,9 @@ export default function UnifiedCity({
   initialExperienceMode = 'free',
   skyline = null,
   profileName,
+  courierPaused = false,
+  courierSkip = 0,
+  onCourierEvent,
 }: {
   projects?: any[],
   experiences?: any[],
@@ -1770,6 +1796,9 @@ export default function UnifiedCity({
   initialExperienceMode?: 'tour' | 'free',
   skyline?: ContributionSkyline | null,
   profileName?: string,
+  courierPaused?: boolean,
+  courierSkip?: number,
+  onCourierEvent?: (event: CourierEvent) => void,
 }) {
   const [activeExp, setActiveExp] = useState<any | null>(null);
   const [activeColor, setActiveColor] = useState(COLORS[0]);
@@ -1780,6 +1809,8 @@ export default function UnifiedCity({
   const [experienceMode, setExperienceMode] = useState<'tour' | 'free'>(initialExperienceMode);
   const [tourStep, setTourStep] = useState(0);
   const [tourPaused, setTourPaused] = useState(false);
+  // Adaptive resolution: drop to 1x pixel ratio when the frame rate cannot keep up.
+  const [lowDpr, setLowDpr] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState('');
 
@@ -2091,11 +2122,12 @@ export default function UnifiedCity({
 
       <Canvas
         camera={{ position: [0, 20, 45], fov: 50 }}
-        dpr={quality === 'high' ? [1, 1.5] : 1}
+        dpr={quality === 'high' && !lowDpr ? [1, 1.5] : 1}
         frameloop={!isActive ? 'never' : reducedMotion ? 'demand' : 'always'}
         gl={{ antialias: quality === 'high', powerPreference: 'high-performance' }}
       >
         <color attach="background" args={['#020205']} />
+        <PerformanceMonitor onDecline={() => setLowDpr(true)} onIncline={() => setLowDpr(false)} flipflops={3} onFallback={() => setLowDpr(true)} />
         <fog attach="fog" args={['#020205', 30, 200]} />
         <Stars radius={100} depth={50} count={quality === 'high' ? 3000 : 900} factor={4} saturation={1} fade speed={reducedMotion ? 0 : 0.35} />
         
@@ -2121,6 +2153,9 @@ export default function UnifiedCity({
           reducedMotion={reducedMotion}
           skyline={skyline}
           profileName={profileName}
+          courierPaused={courierPaused}
+          courierSkip={courierSkip}
+          onCourierEvent={onCourierEvent}
         />
 
         {quality === 'high' && (

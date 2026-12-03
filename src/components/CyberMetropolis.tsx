@@ -2,8 +2,10 @@
 
 import dynamic from 'next/dynamic';
 import { Map as MapIcon, Play, Radio } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ContributionSkyline } from '@/lib/github';
+import type { CourierEvent } from './city/Courier';
+import CourierLog from './CourierLog';
 
 const UnifiedCity = dynamic(() => import('./UnifiedCity'), {
   ssr: false,
@@ -34,6 +36,15 @@ export default function CyberMetropolis(props: CyberMetropolisProps) {
   const [quality, setQuality] = useState<RenderQuality>('high');
   const [reducedMotion, setReducedMotion] = useState(false);
   const [entryMode, setEntryMode] = useState<EntryMode>('welcome');
+  const [courierEvent, setCourierEvent] = useState<CourierEvent | null>(null);
+  const [courierArrivedId, setCourierArrivedId] = useState<string | null>(null);
+  const [courierPaused, setCourierPaused] = useState(false);
+  const [courierSkip, setCourierSkip] = useState(0);
+
+  const handleCourierEvent = useCallback((event: CourierEvent) => {
+    setCourierEvent(event);
+    if (event.phase === 'arrived') setCourierArrivedId(event.id);
+  }, []);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -82,6 +93,7 @@ export default function CyberMetropolis(props: CyberMetropolisProps) {
   }, []);
 
   return (
+    <div>
     <div
       ref={viewportRef}
       className="relative h-[80vh] min-h-[600px] w-full overflow-hidden rounded-xl border border-white/5 bg-[#020205] shadow-[0_0_50px_rgba(0,243,255,0.05)]"
@@ -94,6 +106,9 @@ export default function CyberMetropolis(props: CyberMetropolisProps) {
           quality={quality}
           reducedMotion={reducedMotion}
           initialExperienceMode={entryMode === 'welcome' ? 'free' : entryMode}
+          courierPaused={courierPaused}
+          courierSkip={courierSkip}
+          onCourierEvent={handleCourierEvent}
         />
       ) : (
         <div className="flex h-full items-center justify-center font-mono text-sm text-white/50">
@@ -135,6 +150,18 @@ export default function CyberMetropolis(props: CyberMetropolisProps) {
           </div>
         </div>
       )}
+    </div>
+
+    {hasEnteredViewport && (
+      <CourierLog
+        event={courierEvent}
+        arrivedId={courierArrivedId}
+        projects={(props.projects ?? []) as Parameters<typeof CourierLog>[0]['projects']}
+        paused={courierPaused}
+        onTogglePause={() => setCourierPaused((value) => !value)}
+        onSkip={() => setCourierSkip((value) => value + 1)}
+      />
+    )}
     </div>
   );
 }
