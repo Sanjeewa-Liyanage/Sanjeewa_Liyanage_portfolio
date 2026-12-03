@@ -1,0 +1,5 @@
+[[redirects]]
+  from = "https://sanjeewa-liyanage.netlify.app/*"
+  to = "https://sanjeewa.sancoresystems.com/:splat"
+  status = 301
+  force = true
