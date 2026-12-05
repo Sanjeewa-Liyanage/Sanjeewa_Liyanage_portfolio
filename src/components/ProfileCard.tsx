@@ -2,7 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import Image from 'next/image';
-import { Mail, MapPin, Phone, ExternalLink } from 'lucide-react';
+import { Mail, MapPin, Phone, ExternalLink, Download } from 'lucide-react';
+
+/** The CV in the public folder (the space in the file name is URL-encoded). */
+const CV_PATH = '/Sanjeewa%20CV.pdf';
 
 function GithubIcon({ size = 14, className = '' }: { size?: number; className?: string }) {
   return (
@@ -163,6 +166,15 @@ export default function ProfileCard({ profile }: { profile: Profile }) {
               <MapPin size={14} className="text-yellow-400 shrink-0" />
               <span>{profile.location}</span>
             </div>
+            <a
+              href={CV_PATH}
+              download="Sanjeewa Liyanage CV.pdf"
+              className="flex items-center gap-3 px-4 py-2.5 rounded border border-neon-cyan/40 bg-neon-cyan/10 hover:border-neon-cyan hover:bg-neon-cyan/20 hover:shadow-[0_0_18px_rgba(0,243,255,0.35)] transition-all group font-mono text-xs text-neon-cyan hover:text-white"
+            >
+              <Download size={14} className="shrink-0 group-hover:translate-y-0.5 transition-transform" />
+              <span className="tracking-[0.15em]">DOWNLOAD CV</span>
+              <span className="ml-auto text-[10px] text-neon-cyan/60 group-hover:text-white/70">PDF</span>
+            </a>
           </div>
         </div>
 
