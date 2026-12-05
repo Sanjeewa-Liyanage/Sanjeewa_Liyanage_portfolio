@@ -3,6 +3,7 @@ import ProfileCard from '@/components/ProfileCard';
 import ApiTester from '@/components/ApiTester';
 import { getContributionSkyline, githubUsernameFromUrl } from '@/lib/github';
 import { SITE_DESCRIPTION, SITE_URL } from '@/lib/site';
+import type { VolunteerEntry } from '@/components/city/Community';
 import data from '../../data/portfolio.json';
 
 export default async function Home() {
@@ -49,6 +50,10 @@ export default async function Home() {
         "name": "MCS Computer Systems"
       }
     ],
+    "memberOf": (data.volunteer ?? []).map((entry) => ({
+      "@type": "Organization",
+      "name": entry.organization
+    })),
     "makesOffer": [
       {
         "@type": "Offer",
@@ -113,7 +118,7 @@ export default async function Home() {
           <span><span className="text-neon-cyan">#</span> CYBER_METROPOLIS</span>
           <span className="text-xs text-neon-emerald/50 animate-pulse">SYSTEM_OPTIMIZED</span>
         </h2>
-        <CyberMetropolis projects={data.projects} experiences={data.experience} skills={data.skills} education={data.profile.education} skyline={skyline} profileName={data.profile.name} />
+        <CyberMetropolis projects={data.projects} experiences={data.experience} skills={data.skills} education={data.profile.education} volunteer={data.volunteer as VolunteerEntry[]} skyline={skyline} profileName={data.profile.name} />
       </section>
 
       {/* CONTACT SECTION */}

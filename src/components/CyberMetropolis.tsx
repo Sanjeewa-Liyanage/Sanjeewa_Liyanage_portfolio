@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ContributionSkyline } from '@/lib/github';
 import type { CourierEvent } from './city/Courier';
 import CourierLog from './CourierLog';
+import type { VolunteerEntry } from './city/Community';
 
 const UnifiedCity = dynamic(() => import('./UnifiedCity'), {
   ssr: false,
@@ -22,6 +23,7 @@ interface CyberMetropolisProps {
   experiences?: unknown[];
   skills?: unknown[];
   education?: unknown[];
+  volunteer?: VolunteerEntry[];
   skyline?: ContributionSkyline | null;
   profileName?: string;
 }

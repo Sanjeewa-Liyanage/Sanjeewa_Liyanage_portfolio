@@ -594,7 +594,7 @@ function BridgeBody({ color, accent, glow, reducedMotion }: BodyProps) {
           </group>
         );
       })}
-      {/* Skybridge over the train track */}
+      {/* Skybridge between its two towers */}
       <Block size={[0.9, 0.25, 5.4]} position={[0, 5.4, 0]} />
       <mesh position={[0, 5.85, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.55, 0.55, 5.4, 16, 1, true]} />

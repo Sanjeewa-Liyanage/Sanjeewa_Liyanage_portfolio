@@ -122,8 +122,8 @@ function campusKind(type: string | undefined): CampusKind {
   return 'college'; // diploma, certificate, institute, college
 }
 
-/** Footprint radius used to keep project landmarks clear of a campus. */
-export const CAMPUS_FOOTPRINT = 5.5;
+/** Footprint radius that keeps other buildings clear of a campus (the university's side wings reach ~7.2, its lawn ~7.8). */
+export const CAMPUS_FOOTPRINT = 7.5;
 
 function UniversityHall({ color, reducedMotion }: { color: string; reducedMotion: boolean }) {
   const body = useBodyMaterial(color, 0.06);
@@ -341,13 +341,35 @@ export interface ExperienceEntry {
   timestamp?: string;
   /** Optional override for the building style. */
   buildingType?: CompanyKind;
+  /** Optional override for the building's accent colour (hex, e.g. "#00f3ff"). */
+  buildingColor?: string;
 }
 
 export type CompanyKind = 'hq' | 'studio' | 'service' | 'lab';
 
+/** The company building styles, for editors. */
+export const COMPANY_KINDS: Record<CompanyKind, { label: string; hint: string }> = {
+  hq: { label: 'Headquarters tower', hint: 'Founder, executive or director roles' },
+  studio: { label: 'Software studio', hint: 'Developer and engineering roles' },
+  service: { label: 'Service workshop', hint: 'IT support, hardware and network roles' },
+  lab: { label: 'Innovation lab', hint: 'Trainee, intern and research roles' },
+};
+
+/** The style picked from the role and organisation alone, ignoring any override. */
+export function inferredCompanyKind(exp: ExperienceEntry): CompanyKind {
+  return companyKind({ ...exp, buildingType: undefined });
+}
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/** The building's accent colour: the data override when it is a valid hex colour, else the theme colour. */
+export function companyColor(exp: ExperienceEntry, themeColor: string): string {
+  return exp.buildingColor && HEX_COLOR.test(exp.buildingColor) ? exp.buildingColor : themeColor;
+}
+
 /** Pick a building style from the role and organisation; `buildingType` in the data wins. */
 export function companyKind(exp: ExperienceEntry): CompanyKind {
-  if (exp.buildingType && ['hq', 'studio', 'service', 'lab'].includes(exp.buildingType)) return exp.buildingType;
+  if (exp.buildingType && exp.buildingType in COMPANY_KINDS) return exp.buildingType;
   const text = `${exp.organization ?? ''} ${exp.role ?? ''}`.toLowerCase();
   if (/founder|\bceo\b|\bcto\b|director|owner/.test(text)) return 'hq';
   if (/support|technician|hardware|repair|network|helpdesk|computer systems/.test(text)) return 'service';
@@ -412,38 +434,159 @@ function HeadquartersTower({ color, isCurrent, reducedMotion }: { color: string;
   );
 }
 
-/** Software company: a cantilevered stack of offset office floors with a code sign. */
+// Code shown on the studio's facade: [indent level, token widths] per line.
+const STUDIO_CODE: [number, number[]][] = [
+  [0, [0.9, 1.4]],
+  [1, [0.6, 1.1, 0.5]],
+  [2, [1.3, 0.7]],
+  [2, [0.8, 0.9, 0.6]],
+  [1, [0.4]],
+  [1, [1.0, 1.2]],
+  [2, [0.7, 1.5]],
+  [3, [0.9, 0.6]],
+  [2, [0.5]],
+  [1, [0.4]],
+];
+const STUDIO_SYNTAX = ['#ff79c6', '#8be9fd', '#50fa7b', '#f1fa8c', '#ffffff'];
+const STUDIO_SCREEN = { left: -1.45, bottom: 2.15, gap: 0.46, indent: 0.3, tokenGap: 0.12 };
+const STUDIO_ROOF = 7.6;
+const STUDIO_PODS = [-1.4, 0, 1.4];
+
+/** Software company: an office whose facade is a live code editor, with a build pipeline on the roof. */
 function SoftwareStudio({ color, isCurrent, reducedMotion }: { color: string; isCurrent: boolean; reducedMotion: boolean }) {
   const body = useBodyMaterial(color, isCurrent ? 0.3 : 0.07);
   const signRef = useRef<THREE.Group>(null);
+  const linesRef = useRef<(THREE.Group | null)[]>([]);
+  const typingRef = useRef<THREE.Mesh>(null);
+  const cursorRef = useRef<THREE.Mesh>(null);
+  const packetRef = useRef<THREE.Mesh>(null);
+  const podRefs = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
+  const codeOpacity = isCurrent ? 0.95 : 0.55;
+  const scrollHeight = STUDIO_CODE.length * STUDIO_SCREEN.gap;
+  const typingWidth = 2.4;
+
   useFrame((state) => {
-    if (signRef.current && !reducedMotion) signRef.current.position.y = 9.4 + Math.sin(state.clock.elapsedTime * 1.5) * 0.12;
+    const t = reducedMotion ? 0 : state.clock.elapsedTime;
+    // Code scrolls up the screen and wraps; the bottom row stays free for the line being typed.
+    linesRef.current.forEach((line, i) => {
+      if (!line) return;
+      line.position.y = STUDIO_SCREEN.bottom + STUDIO_SCREEN.gap + ((i * STUDIO_SCREEN.gap + t * 0.35) % scrollHeight);
+    });
+    const typed = reducedMotion ? 0.6 : (t * 0.45) % 1;
+    if (typingRef.current) {
+      typingRef.current.scale.x = Math.max(0.001, typed);
+      typingRef.current.position.x = STUDIO_SCREEN.left + (typingWidth * typed) / 2;
+    }
+    if (cursorRef.current) {
+      cursorRef.current.position.x = STUDIO_SCREEN.left + typingWidth * typed + 0.1;
+      cursorRef.current.visible = reducedMotion || Math.sin(t * 8) > 0;
+    }
+    // A build packet runs build -> test -> deploy; each pod lights up as it passes.
+    const progress = reducedMotion ? 1 : (t * 0.4) % 1.25;
+    const packetX = STUDIO_PODS[0] + Math.min(progress, 1) * (STUDIO_PODS[2] - STUDIO_PODS[0]);
+    if (packetRef.current) {
+      packetRef.current.position.x = packetX;
+      packetRef.current.visible = progress <= 1;
+    }
+    podRefs.current.forEach((pod, i) => {
+      if (!pod) return;
+      const passed = progress >= (STUDIO_PODS[i] - STUDIO_PODS[0]) / (STUDIO_PODS[2] - STUDIO_PODS[0]);
+      pod.color.set(passed ? '#50fa7b' : color);
+      pod.opacity = passed ? 0.9 : 0.35;
+    });
+    if (signRef.current && !reducedMotion) {
+      signRef.current.position.y = 9.6 + Math.sin(t * 1.5) * 0.12;
+      signRef.current.rotation.y = Math.sin(t * 0.6) * 0.35;
+    }
   });
-  const floors: { y: number; x: number; z: number; w: number; d: number; turn: number }[] = [
-    { y: 1.3, x: 0, z: 0, w: 4.6, d: 3.6, turn: 0 },
-    { y: 3.8, x: 0.6, z: 0.5, w: 4.2, d: 3.4, turn: 0.12 },
-    { y: 6.3, x: -0.4, z: -0.2, w: 3.8, d: 3.2, turn: -0.1 },
-  ];
 
   return (
     <group>
-      {floors.map((floor, i) => (
-        <group key={i} position={[floor.x, floor.y, floor.z]} rotation={[0, floor.turn, 0]}>
+      {/* Lobby with a glass entrance and a canopy */}
+      <mesh position={[0, 0.6, 0.2]} material={body}>
+        <boxGeometry args={[5, 1.2, 4]} />
+        <ThinEdges color={color} opacity={0.5} transparent />
+      </mesh>
+      <mesh position={[0, 0.55, 2.21]} raycast={noRaycast}>
+        <planeGeometry args={[1.8, 0.9]} />
+        <meshBasicMaterial color={color} transparent opacity={isCurrent ? 0.7 : 0.4} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 1.15, 2.6]} material={body}>
+        <boxGeometry args={[2.4, 0.08, 0.8]} />
+      </mesh>
+
+      {/* Main block; its front face is the editor screen */}
+      <mesh position={[0, 1.2 + (STUDIO_ROOF - 1.2) / 2, -0.4]} material={body}>
+        <boxGeometry args={[4.4, STUDIO_ROOF - 1.2, 2.6]} />
+        <ThinEdges color={color} opacity={isCurrent ? 0.9 : 0.45} transparent />
+      </mesh>
+      <mesh position={[0, 4.45, 0.91]} raycast={noRaycast}>
+        <planeGeometry args={[3.9, 5.7]} />
+        <meshBasicMaterial color="#05050c" />
+      </mesh>
+      {/* Line-number gutter */}
+      <mesh position={[STUDIO_SCREEN.left - 0.22, 4.45, 0.92]} raycast={noRaycast}>
+        <planeGeometry args={[0.18, 5.4]} />
+        <meshBasicMaterial color={color} transparent opacity={0.25} toneMapped={false} />
+      </mesh>
+      {/* Scrolling code */}
+      {STUDIO_CODE.map(([indent, widths], lineIndex) => {
+        let x = STUDIO_SCREEN.left + indent * STUDIO_SCREEN.indent;
+        return (
+          <group key={lineIndex} ref={(node) => { linesRef.current[lineIndex] = node; }} position={[0, STUDIO_SCREEN.bottom, 0.93]}>
+            {widths.map((width, tokenIndex) => {
+              const centre = x + width / 2;
+              x += width + STUDIO_SCREEN.tokenGap;
+              const tokenColor = tokenIndex === 0 ? STUDIO_SYNTAX[0] : STUDIO_SYNTAX[(lineIndex + tokenIndex) % STUDIO_SYNTAX.length];
+              return (
+                <mesh key={tokenIndex} position={[centre, 0, 0]} raycast={noRaycast}>
+                  <planeGeometry args={[width, 0.16]} />
+                  <meshBasicMaterial color={tokenColor} transparent opacity={codeOpacity} toneMapped={false} />
+                </mesh>
+              );
+            })}
+          </group>
+        );
+      })}
+      {/* The line being typed, and its blinking cursor */}
+      <mesh ref={typingRef} position={[STUDIO_SCREEN.left, STUDIO_SCREEN.bottom, 0.93]} raycast={noRaycast}>
+        <planeGeometry args={[typingWidth, 0.16]} />
+        <meshBasicMaterial color={color} transparent opacity={codeOpacity} toneMapped={false} />
+      </mesh>
+      <mesh ref={cursorRef} position={[STUDIO_SCREEN.left, STUDIO_SCREEN.bottom, 0.94]} raycast={noRaycast}>
+        <planeGeometry args={[0.1, 0.3]} />
+        <meshBasicMaterial color="#ffffff" toneMapped={false} />
+      </mesh>
+
+      {/* Rooftop build pipeline: build -> test -> deploy */}
+      <mesh position={[0, STUDIO_ROOF + 0.35, -0.4]} raycast={noRaycast}>
+        <boxGeometry args={[STUDIO_PODS[2] - STUDIO_PODS[0], 0.06, 0.06]} />
+        <meshBasicMaterial color={color} transparent opacity={0.6} toneMapped={false} />
+      </mesh>
+      {STUDIO_PODS.map((podX, i) => (
+        <group key={podX} position={[podX, STUDIO_ROOF + 0.35, -0.4]}>
           <mesh material={body}>
-            <boxGeometry args={[floor.w, 2.4, floor.d]} />
-            <ThinEdges color={color} opacity={isCurrent ? 0.9 : 0.45} transparent />
+            <boxGeometry args={[0.7, 0.7, 0.7]} />
+            <ThinEdges color={color} opacity={0.7} transparent />
           </mesh>
-          {/* Full-height glazing strip on the front of each floor */}
-          <mesh position={[0, 0, floor.d / 2 + 0.01]} raycast={noRaycast}>
-            <planeGeometry args={[floor.w - 0.4, 1.5]} />
-            <meshBasicMaterial color={color} transparent opacity={isCurrent ? 0.45 : 0.22} toneMapped={false} />
+          <mesh position={[0, 0, 0.36]} raycast={noRaycast}>
+            <planeGeometry args={[0.45, 0.45]} />
+            <meshBasicMaterial ref={(node) => { podRefs.current[i] = node; }} color={color} transparent opacity={0.35} toneMapped={false} />
           </mesh>
+          <Text position={[0, 0.55, 0]} fontSize={0.18} color="#cccccc" anchorX="center" anchorY="bottom" raycast={noRaycast}>
+            {['BUILD', 'TEST', 'DEPLOY'][i]}
+          </Text>
         </group>
       ))}
-      {/* Rooftop "</>" sign */}
-      <group ref={signRef} position={[-0.4, 9.4, 0]}>
+      <mesh ref={packetRef} position={[STUDIO_PODS[0], STUDIO_ROOF + 0.35, -0.4]} raycast={noRaycast}>
+        <sphereGeometry args={[0.13, 10, 10]} />
+        <meshBasicMaterial color="#ffffff" toneMapped={false} />
+      </mesh>
+
+      {/* Floating braces sign */}
+      <group ref={signRef} position={[0, 9.6, -0.4]}>
         <Text fontSize={1.2} color={color} anchorX="center" anchorY="middle" outlineWidth={0.03} outlineColor="#000" raycast={noRaycast}>
-          {'</>'}
+          {'{ }'}
         </Text>
       </group>
     </group>
@@ -608,7 +751,8 @@ export function CompanyBuilding({ position, rotation, themeColor, isCurrent, exp
     groupRef.current.scale.setScalar(pulse);
   });
 
-  const props = { color: themeColor, isCurrent, reducedMotion };
+  const color = companyColor(exp, themeColor);
+  const props = { color, isCurrent, reducedMotion };
   const subtitle = [exp.role?.trim(), exp.timestamp?.trim()].filter(Boolean).join(' · ');
 
   return (
@@ -624,7 +768,7 @@ export function CompanyBuilding({ position, rotation, themeColor, isCurrent, exp
       {kind === 'studio' && <SoftwareStudio {...props} />}
       {kind === 'service' && <ServiceWorkshop {...props} />}
       {kind === 'lab' && <InnovationLab {...props} />}
-      <NameLabel y={COMPANY_LABEL_Y[kind]} title={exp.organization?.trim() || 'Company'} subtitle={subtitle} color={themeColor} dim={!isCurrent} />
+      <NameLabel y={COMPANY_LABEL_Y[kind]} title={exp.organization?.trim() || 'Company'} subtitle={subtitle} color={color} dim={!isCurrent} />
     </group>
   );
 }

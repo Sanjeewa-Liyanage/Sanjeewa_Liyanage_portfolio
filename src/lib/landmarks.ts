@@ -236,16 +236,19 @@ export interface PlacedLandmark {
   z: number;
   angle: number;
   radius: number;
-  /** Rotation of the landmark's front (+z): outwards inside the train ring, towards the centre outside it. */
+  /** Rotation of the landmark's front (+z): outwards near the centre, towards the centre farther out. */
   rotationY: number;
   district: DistrictId;
 }
 
+/** Landmarks closer to the centre than this face outwards (towards the overview camera); farther ones face the centre. */
 export const TRACK_RADIUS = 22;
-const TRACK_CLEARANCE = 1.8;
+/** The courier robot's circular service lane (see city/Courier); buildings stay off it. */
+export const SERVICE_LANE_RADIUS = 19.6;
+const SERVICE_LANE_CLEARANCE = 1.2;
 const BRIDGE_HALF_SPAN = 3.6;
 const MIN_RADIUS = 9.5; // clock tower plinth
-const MAX_RADIUS = 54; // GitHub skyline ring
+const MAX_RADIUS = 64; // inside the GitHub skyline ring (radius 68)
 const GAP = 1.2;
 
 function polar(angle: number, radius: number) {
@@ -258,7 +261,7 @@ function clear(x: number, z: number, r: number, obstacles: Obstacle[]) {
 
 /**
  * Places every landmark as close as possible to its district anchor while keeping clear of
- * the clock tower, train track, companies, skill plants and other landmarks.
+ * the clock tower, railway (passed in as obstacles), companies, skill plants and other landmarks.
  * Deterministic: same data -> same city.
  */
 export function layoutLandmarks(
@@ -276,9 +279,9 @@ export function layoutLandmarks(
     const isBridge = spec.archetype === 'bridge';
 
     const candidates: { angle: number; radius: number; cost: number }[] = [];
-    const radialSteps = isBridge ? [0] : [0, 3, -3, 6, -6, 9, -9, 12, -12];
+    const radialSteps = [0, 3, -3, 6, -6, 9, -9, 12, -12];
     for (const dr of radialSteps) {
-      const radius = isBridge ? TRACK_RADIUS : anchor.radius + dr;
+      const radius = anchor.radius + dr;
       for (let step = 0; step <= 24; step++) {
         const arc = (step % 2 === 0 ? 1 : -1) * Math.ceil(step / 2) * 2.5;
         // Radial moves cost more: neighbours line up side by side instead of hiding behind each other.
@@ -291,17 +294,34 @@ export function layoutLandmarks(
       if (isBridge) {
         const inner = polar(angle, radius - BRIDGE_HALF_SPAN);
         const outer = polar(angle, radius + BRIDGE_HALF_SPAN);
+        if (radius - BRIDGE_HALF_SPAN - footprint < MIN_RADIUS || radius + BRIDGE_HALF_SPAN + footprint > MAX_RADIUS) return false;
         return clear(inner.x, inner.z, footprint, obstacles) && clear(outer.x, outer.z, footprint, obstacles);
       }
       if (radius - footprint < MIN_RADIUS || radius + footprint > MAX_RADIUS) return false;
-      if (Math.abs(radius - TRACK_RADIUS) < TRACK_CLEARANCE + footprint) return false;
+      if (Math.abs(radius - SERVICE_LANE_RADIUS) < SERVICE_LANE_CLEARANCE + footprint) return false;
       const { x, z } = polar(angle, radius);
       return clear(x, z, footprint, obstacles);
     };
 
-    const choice = candidates.find(fits) ?? { angle: anchor.angle, radius: isBridge ? TRACK_RADIUS : anchor.radius };
+    // Nothing near the anchor fits: widen the search to the whole map, nearest free spot first, so a
+    // landmark is never dropped on top of another building.
+    let choice = candidates.find(fits);
+    if (!choice) {
+      const wide: { angle: number; radius: number; cost: number }[] = [];
+      const anchorPoint = polar(anchor.angle, anchor.radius);
+      for (let radius = MIN_RADIUS + footprint; radius + footprint <= MAX_RADIUS; radius += 1.5) {
+        const steps = Math.ceil((Math.PI * 2 * radius) / 2);
+        for (let step = 0; step < steps; step++) {
+          const angle = (step / steps) * Math.PI * 2;
+          const point = polar(angle, radius);
+          wide.push({ angle, radius, cost: Math.hypot(point.x - anchorPoint.x, point.z - anchorPoint.z) });
+        }
+      }
+      wide.sort((a, b) => a.cost - b.cost);
+      choice = wide.find(fits) ?? { angle: anchor.angle, radius: anchor.radius, cost: 0 };
+    }
     const { x, z } = polar(choice.angle, choice.radius);
-    // Inside the train ring, face outwards (towards the overview camera); outside it, face the centre.
+    // Near the centre, face outwards (towards the overview camera); outside it, face the centre.
     const facesOutward = !isBridge && choice.radius < TRACK_RADIUS;
     const rotationY = facesOutward ? choice.angle : choice.angle + Math.PI;
     placed.push({ id: item.id, x, z, angle: choice.angle, radius: choice.radius, rotationY, district: spec.district });

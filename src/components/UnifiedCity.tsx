@@ -8,12 +8,15 @@ import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import type { ContributionSkyline } from '@/lib/github';
 import { citySound } from '@/lib/citySound';
-import { ARCHETYPES, DISTRICTS, TRACK_RADIUS, centroidAnchor, landmarkSeedAngle, layoutLandmarks, resolveLandmark } from '@/lib/landmarks';
+import { ARCHETYPES, DISTRICTS, SERVICE_LANE_RADIUS, TRACK_RADIUS, centroidAnchor, landmarkSeedAngle, layoutLandmarks, resolveLandmark } from '@/lib/landmarks';
 import type { Anchor, DistrictId, LandmarkSpec, Obstacle, PlacedLandmark } from '@/lib/landmarks';
 import { Landmark, ThinEdges, WorkerRobot, landmarkTop } from './city/Landmark';
 import { Courier } from './city/Courier';
 import { CAMPUS_FOOTPRINT, COMPANY_FOOTPRINT, CompanyBuilding, EducationBuilding } from './city/Institutions';
+import type { ExperienceEntry } from './city/Institutions';
 import type { CourierEvent, CourierStop } from './city/Courier';
+import { CommunityHub, HUB_FOOTPRINT, HUB_TOP, hubKind } from './city/Community';
+import type { CommunityHubKind, VolunteerEntry } from './city/Community';
 import {
   Briefcase,
   ChevronLeft,
@@ -22,6 +25,7 @@ import {
   Map as MapIcon,
   MessageSquare,
   Search,
+  Users,
   Volume2,
   VolumeX,
   X,
@@ -31,9 +35,112 @@ import {
 const COLORS = ['#00f3ff', '#ff0055', '#00ff9d', '#ffb300', '#b829ff'];
 
 const EDUCATION_RADIUS = 35;
+/** The GitHub contribution skyline ring that encloses the city. */
+const SKYLINE_RADIUS = 68;
+/** Skill power plants sit in the four corners of the town, just in front of the skyline ring. */
+const POWER_CORNER_ANGLES = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
+const POWER_CORNER_RADIUS = 58;
+/** Furthest a plant may stand from the centre and still be in front of the skyline towers. */
+const POWER_MAX_RADIUS = SKYLINE_RADIUS - 7;
+/** How far a plant's skill sub-stations stand from it, and the whole yard's footprint. */
+const POWER_YARD_RADIUS = 7;
+const POWER_YARD_FOOTPRINT = 8.2;
+
+/**
+ * Control points of the open career railway (x, z). The line starts at a south-west terminus,
+ * runs up the west side of the city, passes north of the clock tower and ends at an east terminus,
+ * threading between the skill plants and campuses. Two ends, no loop.
+ */
+const CAREER_LINE_WAYPOINTS: [number, number][] = [
+  [-14, 48], [-24, 32], [-32, 16], [-32, 2], [-20, -6], [-8, -12], [6, -18], [17, -22], [26, -12], [34, -2], [48, -2],
+];
+/**
+ * Hand-picked company lots along the line, at least ~34 units apart, each clear of the skill
+ * plants, campuses and clock tower. x/z is the building; stopX/stopZ its station on the line.
+ */
+const COMPANY_LOTS = [
+  { x: -30, z: 38, stopX: -24, stopZ: 32 },
+  { x: -41, z: 4, stopX: -32, stopZ: 3 },
+  { x: -16, z: -19, stopX: -8, stopZ: -12 },
+  { x: 20, z: -30, stopX: 17, stopZ: -22 },
+  { x: 42, z: 6, stopX: 40, stopZ: -2 },
+];
+/** Campuses and community hubs keep their whole footprint inside this radius (clear of the skyline ring). */
+const INSTITUTION_MAX_RADIUS = SKYLINE_RADIUS - 6;
+/**
+ * The university district fills the open south-east corner between the Frontend and Backend plants:
+ * the campus sits out near the skyline, its campus projects around it and the community hubs on the
+ * open ground behind it (towards the city centre).
+ */
+const UNIVERSITY_ANGLE = 0.47;
+const UNIVERSITY_RADIUS = 52;
+/** How far the back row of community hubs stands from the university's centre (towards the city centre). */
+const COMMUNITY_BACK_DISTANCE = 18;
+/**
+ * Where each hub kind stands around the university. "back" hubs form a row on the city side of the
+ * campus (away from the default camera): lane 0 directly behind it, lanes -1/+1 either side along the
+ * same arc. "side" hubs stand beside the campus at a world angle (sin -> x, cos -> z). Placed in order.
+ */
+const COMMUNITY_SLOTS: ({ kind: CommunityHubKind, place: 'back', lane: number } | { kind: CommunityHubKind, place: 'side', angle: number })[] = [
+  { kind: 'hall', place: 'back', lane: 0 },
+  { kind: 'commons', place: 'back', lane: -1 },
+  { kind: 'uplink', place: 'back', lane: 1 },
+  { kind: 'lab', place: 'side', angle: Math.PI / 2 },
+];
+/** Angle between neighbouring hubs in the back row (radians, around the city centre). */
+const COMMUNITY_BACK_SPACING = 0.32;
+/** Minimum open ground between two community hubs. */
+const COMMUNITY_HUB_GAP = 4;
+const COMMUNITY_COLORS = ['#00b5e2', '#3d8bff', '#00ff9d', '#ff3d8b'];
+
+/** Fallback distance from a station on the line to the centre of its company block. */
+const COMPANY_TRACK_OFFSET = 8;
 
 function educationAngle(index: number, count: number) {
   return (index / (count || 1)) * Math.PI * 2 + Math.PI / 4;
+}
+
+interface CampusPlacement {
+  x: number;
+  z: number;
+  angle: number;
+}
+
+/**
+ * Places each campus as close as possible to its preferred spot (evenly spread around the city at
+ * EDUCATION_RADIUS) while keeping its whole footprint clear of every obstacle and of earlier campuses.
+ */
+function placeCampuses(
+  count: number,
+  obstacles: Obstacle[],
+  preferenceFor: (index: number) => { angle: number, radius: number } = (index) => ({ angle: educationAngle(index, count), radius: EDUCATION_RADIUS }),
+): CampusPlacement[] {
+  const placed: CampusPlacement[] = [];
+  const blockers = [...obstacles];
+  for (let i = 0; i < count; i++) {
+    const { angle: preferred, radius: preferredRadius } = preferenceFor(i);
+    const candidates: { angle: number, radius: number, cost: number }[] = [];
+    for (let radius = 26; radius + CAMPUS_FOOTPRINT <= INSTITUTION_MAX_RADIUS; radius += 1) {
+      for (let step = 0; step < 72; step++) {
+        const angle = preferred + (step % 2 === 0 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 36);
+        let delta = Math.abs(angle - preferred) % (Math.PI * 2);
+        if (delta > Math.PI) delta = Math.PI * 2 - delta;
+        candidates.push({ angle, radius, cost: delta * radius + Math.abs(radius - preferredRadius) * 1.5 });
+      }
+    }
+    candidates.sort((a, b) => a.cost - b.cost);
+    const fits = ({ angle, radius }: { angle: number, radius: number }) => {
+      const x = Math.sin(angle) * radius;
+      const z = Math.cos(angle) * radius;
+      return blockers.every((o) => Math.hypot(o.x - x, o.z - z) >= o.r + CAMPUS_FOOTPRINT + 1.5);
+    };
+    const choice = candidates.find(fits) ?? { angle: preferred, radius: preferredRadius };
+    const x = Math.sin(choice.angle) * choice.radius;
+    const z = Math.cos(choice.angle) * choice.radius;
+    placed.push({ x, z, angle: choice.angle });
+    blockers.push({ x, z, r: CAMPUS_FOOTPRINT });
+  }
+  return placed;
 }
 
 function normalizeTechnology(value: string) {
@@ -55,7 +162,6 @@ function mulberry32(seed: number) {
   };
 }
 
-const SKYLINE_RADIUS = 58;
 const SKYLINE_WEEKS = 52;
 
 interface SkylineBuilding {
@@ -97,10 +203,10 @@ function buildSkyline(weeks: number[] | null, avoid: Obstacle[] = [], clusters: 
     });
   }
 
-  // Inner district towers (inside the train ring), kept clear of the project landmarks.
+  // Inner district towers, kept clear of the project landmarks, companies and the railway.
   const fillerFits = (x: number, z: number, size: number) => {
     const r = Math.hypot(x, z);
-    if (r < 9.5 || Math.abs(r - 22) < 2.2 + size) return false;
+    if (r < 9.5 || Math.abs(r - SERVICE_LANE_RADIUS) < 1.2 + size) return false;
     return avoid.every((o) => Math.hypot(o.x - x, o.z - z) >= o.r + size + 0.8)
       && buildings.every((b) => b.kind === 1 || Math.hypot(b.x - x, b.z - z) >= Math.max(b.width, b.depth) / 2 + size + 0.4);
   };
@@ -140,18 +246,17 @@ function buildSkyline(weeks: number[] | null, avoid: Obstacle[] = [], clusters: 
   // Low outer belt behind the GitHub ring for depth.
   for (let i = 0; i < 26; i++) {
     const angle = (i / 26) * Math.PI * 2 + random() * 0.15;
-    const radius = 66 + random() * 8;
-    buildings.push({
-      x: Math.sin(angle) * radius,
-      z: Math.cos(angle) * radius,
-      width: 2.5 + random() * 2,
-      depth: 2.5 + random() * 2,
-      height: 6 + random() * 12,
-      rotationY: angle,
-      activity: 0.1 + random() * 0.3,
-      kind: 0,
-      seed: random(),
-    });
+    const radius = SKYLINE_RADIUS + 8 + random() * 8;
+    const x = Math.sin(angle) * radius;
+    const z = Math.cos(angle) * radius;
+    const width = 2.5 + random() * 2;
+    const depth = 2.5 + random() * 2;
+    const height = 6 + random() * 12;
+    const activity = 0.1 + random() * 0.3;
+    const seed = random();
+    // Leave the corner power yards open.
+    if (!avoid.every((o) => Math.hypot(o.x - x, o.z - z) >= o.r + Math.max(width, depth) / 2 + 0.8)) continue;
+    buildings.push({ x, z, width, depth, height, rotationY: angle, activity, kind: 0, seed });
   }
 
   return buildings;
@@ -498,42 +603,133 @@ function DataFlowRoutes({ routes, reducedMotion }: { routes: DataRoute[], reduce
 function GroundGrid() {
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.1, 0]}>
-      <planeGeometry args={[100, 100, 100, 100]} />
+      <planeGeometry args={[180, 180, 180, 180]} />
       <meshBasicMaterial color="#00f3ff" wireframe transparent opacity={0.08} />
     </mesh>
   );
 }
 
-function TrainTrack({ radius = 22 }) {
+interface CareerStop {
+  x: number;
+  z: number;
+  stopX: number;
+  stopZ: number;
+}
+
+interface CompanyTownStop extends CareerStop {
+  exp: ExperienceEntry;
+}
+
+function routeSidePoints(route: THREE.CatmullRomCurve3, offset: number) {
+  return Array.from({ length: 161 }, (_, index) => {
+    const progress = index / 160;
+    const point = route.getPointAt(progress);
+    const tangent = route.getTangentAt(progress);
+    return [point.x + tangent.z * offset, 0.12, point.z - tangent.x * offset] as [number, number, number];
+  });
+}
+
+function CareerRailway({ route, stops, stopProgresses }: { route: THREE.CatmullRomCurve3; stops: CareerStop[]; stopProgresses: number[] }) {
+  const centerLine = useMemo(
+    () => route.getPoints(160).map((point) => [point.x, 0.065, point.z] as [number, number, number]),
+    [route],
+  );
+  const rails = useMemo(() => [-0.7, 0.7].map((offset) => routeSidePoints(route, offset)), [route]);
+  // Buffer stops at both ends make it obvious the line terminates rather than loops.
+  const termini = useMemo(() => [0, 1].map((progress) => {
+    const point = route.getPointAt(progress);
+    const tangent = route.getTangentAt(progress);
+    return { x: point.x, z: point.z, rotationY: Math.atan2(tangent.x, tangent.z) };
+  }), [route]);
+
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]}>
-      <ringGeometry args={[radius - 0.8, radius + 0.8, 64]} />
-      <meshBasicMaterial color="#00f3ff" transparent opacity={0.15} side={THREE.DoubleSide} />
-    </mesh>
+    <group>
+      {/* One open, winding route through town — it never closes into a ring. */}
+      <Line points={centerLine} color="#070912" lineWidth={10} />
+      {rails.map((points, index) => (
+        <Line key={index} points={points} color="#00f3ff" lineWidth={1.6} transparent opacity={0.78} />
+      ))}
+      {termini.map((end, index) => (
+        <group key={`terminus-${index}`} position={[end.x, 0, end.z]} rotation={[0, end.rotationY, 0]}>
+          <mesh position={[0, 0.55, 0]}>
+            <boxGeometry args={[2.2, 1.1, 0.5]} />
+            <meshStandardMaterial color="#0b0d16" emissive="#ff0055" emissiveIntensity={0.35} metalness={0.8} roughness={0.3} />
+            <ThinEdges color="#ff0055" opacity={0.9} transparent />
+          </mesh>
+          <mesh position={[0, 1.35, 0]}>
+            <sphereGeometry args={[0.2, 12, 12]} />
+            <meshBasicMaterial color="#ff0055" toneMapped={false} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Each company has a stop beside the through-road and a short access path. */}
+      {stops.map((stop, index) => {
+        const color = COLORS[index % COLORS.length];
+        const progress = stopProgresses[index] ?? 0;
+        const trackPoint = route.getPointAt(progress);
+        const tangent = route.getTangentAt(progress);
+        const towardCompany = new THREE.Vector3(stop.x - trackPoint.x, 0, stop.z - trackPoint.z).normalize();
+        const platformX = trackPoint.x + towardCompany.x * 1.75;
+        const platformZ = trackPoint.z + towardCompany.z * 1.75;
+        const rotationY = Math.atan2(tangent.x, tangent.z) - Math.PI / 2;
+        return (
+          <group key={index}>
+            <Line
+              points={[[stop.x, 0.055, stop.z], [platformX, 0.055, platformZ]]}
+              color={color}
+              lineWidth={1.2}
+              transparent
+              opacity={0.42}
+            />
+            <mesh position={[platformX, 0.16, platformZ]} rotation={[0, rotationY, 0]}>
+              <boxGeometry args={[4.2, 0.24, 1.55]} />
+              <meshStandardMaterial color="#0b0d16" emissive={color} emissiveIntensity={0.16} metalness={0.8} roughness={0.3} />
+              <ThinEdges color={color} opacity={0.8} transparent />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
   );
 }
 
-function CyberTrain({ angleRef, activeColor, radius = 22 }: { angleRef: MutableRefObject<number>, activeColor: string, radius?: number }) {
-  const trainRef = useRef<THREE.Group>(null);
-  const carSpacing = 2.6;
+function TrainWheel({ x, z, color }: { x: number; z: number; color: string }) {
+  return (
+    <group position={[x, 0.28, z]}>
+      <mesh rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.34, 0.34, 0.18, 16]} />
+        <meshStandardMaterial color="#050509" metalness={0.95} roughness={0.2} />
+      </mesh>
+      <mesh position={[x > 0 ? 0.1 : -0.1, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <torusGeometry args={[0.23, 0.045, 6, 16]} />
+        <meshBasicMaterial color={color} transparent opacity={0.7} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
 
-  // Reads the angle from a ref every frame, so moving the train never re-renders React.
+function CyberTrain({ route, progressRef, directionRef, activeColor }: {
+  route: THREE.CatmullRomCurve3;
+  progressRef: MutableRefObject<number>;
+  directionRef: MutableRefObject<number>;
+  activeColor: string;
+}) {
+  const trainRef = useRef<THREE.Group>(null);
+  const carSpacing = 3.65;
+  const routeLength = Math.max(1, route.getLength());
+  const position = useMemo(() => new THREE.Vector3(), []);
+  const tangent = useMemo(() => new THREE.Vector3(), []);
+
+  // Every carriage samples the same open curve, trailing behind in the current travel direction.
   useFrame(() => {
-    const angle = angleRef.current;
     if (trainRef.current) {
       trainRef.current.children.forEach((car, index) => {
-        const angleOffset = (index * carSpacing) / radius;
-        const carAngle = angle - angleOffset;
-
-        const x = Math.sin(carAngle) * radius;
-        const z = Math.cos(carAngle) * radius;
-
-        const nextAngle = carAngle + 0.05;
-        const nextX = Math.sin(nextAngle) * radius;
-        const nextZ = Math.cos(nextAngle) * radius;
-
-        car.position.set(x, 0.5, z);
-        car.lookAt(nextX, 0.5, nextZ);
+        const progress = THREE.MathUtils.clamp(progressRef.current - directionRef.current * (index * carSpacing) / routeLength, 0, 1);
+        route.getPointAt(progress, position);
+        route.getTangentAt(progress, tangent).multiplyScalar(directionRef.current);
+        car.position.set(position.x, 0.22, position.z);
+        car.lookAt(position.x + tangent.x, 0.22, position.z + tangent.z);
       });
     }
   });
@@ -542,36 +738,58 @@ function CyberTrain({ angleRef, activeColor, radius = 22 }: { angleRef: MutableR
     <group ref={trainRef}>
       {/* Locomotive (Index 0) */}
       <group>
-        <mesh position={[0, 0.6, 0]}>
-          <boxGeometry args={[1.2, 1.2, 2.5]} />
+        <mesh position={[0, 0.78, 0]}>
+          <boxGeometry args={[1.95, 1.55, 3.35]} />
           <meshStandardMaterial color="#1a1a24" metalness={0.9} roughness={0.1} />
+          <ThinEdges color={activeColor} opacity={0.5} transparent />
         </mesh>
-        <mesh position={[0, 0.6, 1.26]}>
-          <planeGeometry args={[0.8, 0.4]} />
-          <meshBasicMaterial color={activeColor} />
+        <mesh position={[0, 1.72, -0.35]}>
+          <boxGeometry args={[1.68, 0.55, 1.8]} />
+          <meshStandardMaterial color="#0a0b12" emissive={activeColor} emissiveIntensity={0.12} metalness={0.85} roughness={0.16} />
         </mesh>
-        <mesh position={[0, 1.0, 1.0]}>
-          <boxGeometry args={[1.0, 0.4, 0.5]} />
-          <meshStandardMaterial color="#000000" roughness={0} />
+        <mesh position={[0, 0.82, 1.685]}>
+          <planeGeometry args={[1.25, 0.58]} />
+          <meshBasicMaterial color={activeColor} toneMapped={false} />
         </mesh>
-        <pointLight position={[0, 1.0, 2.0]} color={activeColor} intensity={2} distance={15} />
+        <mesh position={[0, 1.66, 0.58]}>
+          <boxGeometry args={[1.45, 0.46, 0.72]} />
+          <meshStandardMaterial color="#03050a" emissive="#10283a" emissiveIntensity={0.5} roughness={0.05} />
+        </mesh>
+        <mesh position={[0, 1.12, -1.7]}>
+          <boxGeometry args={[1.55, 0.12, 0.55]} />
+          <meshBasicMaterial color={activeColor} transparent opacity={0.85} toneMapped={false} />
+        </mesh>
+        {[-0.86, 0.86].flatMap((x) => [-1.05, 1.05].map((z) => <TrainWheel key={`${x}-${z}`} x={x} z={z} color={activeColor} />))}
+        <pointLight position={[0, 1.05, 2.15]} color={activeColor} intensity={3} distance={18} />
       </group>
 
       {/* Trailing Cars (Indices 1 to 5) */}
       {[1, 2, 3, 4, 5].map((i) => (
         <group key={i}>
-          <mesh position={[0, 0.5, 0]}>
-            <boxGeometry args={[1.2, 1.0, 2.3]} />
+          <mesh position={[0, 0.76, 0]}>
+            <boxGeometry args={[1.9, 1.5, 3.1]} />
             <meshStandardMaterial color="#111115" metalness={0.8} roughness={0.2} />
+            <ThinEdges color={activeColor} opacity={0.36} transparent />
           </mesh>
-          <mesh position={[0.61, 0.3, 0]}>
-            <planeGeometry args={[2.0, 0.1]} />
-            <meshBasicMaterial color={activeColor} />
+          <mesh position={[0, 1.56, 0]}>
+            <boxGeometry args={[1.72, 0.12, 2.75]} />
+            <meshBasicMaterial color={activeColor} transparent opacity={0.58} toneMapped={false} />
           </mesh>
-          <mesh position={[-0.61, 0.3, 0]} rotation={[0, Math.PI, 0]}>
-            <planeGeometry args={[2.0, 0.1]} />
-            <meshBasicMaterial color={activeColor} />
-          </mesh>
+          {[-0.956, 0.956].map((x) => (
+            <group key={x} position={[x, 0.95, 0]} rotation={[0, x > 0 ? Math.PI / 2 : -Math.PI / 2, 0]}>
+              <mesh>
+                <planeGeometry args={[2.45, 0.58]} />
+                <meshStandardMaterial color="#071725" emissive={activeColor} emissiveIntensity={0.28} />
+              </mesh>
+              {[-0.82, 0, 0.82].map((windowX) => (
+                <mesh key={windowX} position={[windowX, 0, 0.012]}>
+                  <planeGeometry args={[0.56, 0.38]} />
+                  <meshBasicMaterial color={activeColor} transparent opacity={0.5} toneMapped={false} />
+                </mesh>
+              ))}
+            </group>
+          ))}
+          {[-0.84, 0.84].flatMap((x) => [-1.02, 1.02].map((z) => <TrainWheel key={`${x}-${z}`} x={x} z={z} color={activeColor} />))}
         </group>
       ))}
     </group>
@@ -975,7 +1193,7 @@ function ClockTower({ color = '#00f3ff', reducedMotion = false, isFocused = fals
 // UNIFIED SCENE CONTROLLER
 // ==========================================
 
-function SceneController({ projects, experiences, skills, education, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange, focusedExperienceIndex, onFocusExperience, clockFocused = false, onFocusClock, quality, reducedMotion, skyline, profileName, courierPaused = false, courierSkip = 0, onCourierEvent }: any) {
+function SceneController({ projects, experiences, skills, education, volunteer = [], focusedVolunteerId = null, communityFocused = false, onFocusVolunteer, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange, focusedExperienceIndex, onFocusExperience, clockFocused = false, onFocusClock, quality, reducedMotion, skyline, profileName, courierPaused = false, courierSkip = 0, onCourierEvent }: any) {
   const controlsRef = useRef<CameraControls>(null);
   const lite = quality !== 'high';
 
@@ -995,54 +1213,146 @@ function SceneController({ projects, experiences, skills, education, selectedPro
     courierEventRef.current?.(event);
   }, []);
   
-  const [currentIndex, setCurrentIndex] = useState(-1);
-  const trainAngleRef = useRef(0);
-
-  const stateRef = useRef({ targetIndex: 0, isMoving: true, waitTimer: 0, currentAngle: 0, totalRotations: 0 });
+  const [currentIndex, setCurrentIndex] = useState(experiences.length > 0 ? 0 : -1);
 
   const activeColorIndex = Math.max(0, currentIndex) % COLORS.length;
   const activeColor = COLORS[activeColorIndex];
 
-  // Companies layout around the track (Track radius = 22, companies at radius = 26)
-  const companyPositions = useMemo(() => {
-    return experiences.map((exp: any, i: number) => {
-      const angle = (i / experiences.length) * Math.PI * 2;
-      const radius = 26;
-      const x = Math.sin(angle) * radius;
-      const z = Math.cos(angle) * radius;
-      return { x, z, angle, exp };
-    });
-  }, [experiences]);
+  // One open, wave-shaped line crossing the whole city from the south-west to the east.
+  // It never closes into a loop.
+  const careerLine = useMemo(() => new THREE.CatmullRomCurve3(
+    CAREER_LINE_WAYPOINTS.map(([x, z]) => new THREE.Vector3(x, 0.08, z)),
+    false,
+    'centripetal',
+    0.5,
+  ), []);
 
-  // Group skills by category for Power Stations
+  // Group skills by category for Power Stations. Each plant claims a corner of the town, in front
+  // of the skyline ring, on the nearest spot clear of the railway, the workplaces and the university.
   const powerGrid = useMemo(() => {
     if (!skills || skills.length === 0) return [];
     const categories = ['Frontend', 'Backend', 'Database', 'Languages', 'DevOps', 'Tools'];
-    const grid: any[] = [];
-    
-    categories.forEach((cat, index) => {
-      const catSkills = skills.filter((s: any) => s.category === cat || (s.category === 'Tools' && cat === 'Tools'));
-      if (catSkills.length > 0) {
-        const color = COLORS[index % COLORS.length];
-        const angle = (index / categories.length) * Math.PI * 2;
-        const radius = 45; // Outer rim placement
-        const psX = Math.sin(angle) * radius;
-        const psZ = Math.cos(angle) * radius;
-        
-        const subStations = catSkills.map((skill: any, sIdx: number) => {
-          const subAngle = angle + ((sIdx - (catSkills.length - 1) / 2) * 0.12);
-          const subRadius = radius - 10 + ((sIdx * 37 + index * 13) % 3);
-          return {
-            skill,
-            position: [Math.sin(subAngle) * subRadius, 0, Math.cos(subAngle) * subRadius]
-          };
-        });
-        
-        grid.push({ category: cat, color, position: [psX, 0, psZ], subStations });
+    const present = categories
+      .map((cat, index) => ({ cat, index, catSkills: skills.filter((s: any) => s.category === cat) }))
+      .filter((entry) => entry.catSkills.length > 0);
+
+    const blockers: Obstacle[] = [
+      { x: 0, z: 0, r: 9.5 },
+      ...careerLine.getSpacedPoints(160).map((point) => ({ x: point.x, z: point.z, r: 1.6 })),
+      ...COMPANY_LOTS.map((lot) => ({ x: lot.x, z: lot.z, r: COMPANY_FOOTPRINT })),
+      { x: Math.sin(UNIVERSITY_ANGLE) * UNIVERSITY_RADIUS, z: Math.cos(UNIVERSITY_ANGLE) * UNIVERSITY_RADIUS, r: CAMPUS_FOOTPRINT },
+    ];
+    const fits = (x: number, z: number) => blockers.every((o) => Math.hypot(o.x - x, o.z - z) >= o.r + POWER_YARD_FOOTPRINT + 1);
+
+    return present.map(({ cat, index, catSkills }, i) => {
+      // The first four plants take one corner each; any extra plant sits beside whichever corner has room.
+      const preferredAngles = i < POWER_CORNER_ANGLES.length
+        ? [POWER_CORNER_ANGLES[i]]
+        : POWER_CORNER_ANGLES.flatMap((angle) => [angle + 0.32, angle - 0.32]);
+      let best: { x: number, z: number, cost: number } | null = null;
+      for (const preferred of preferredAngles) {
+        const px = Math.sin(preferred) * POWER_CORNER_RADIUS;
+        const pz = Math.cos(preferred) * POWER_CORNER_RADIUS;
+        for (let radius = POWER_MAX_RADIUS; radius >= 36; radius -= 1) {
+          for (let offset = -0.7; offset <= 0.7; offset += 0.02) {
+            const x = Math.sin(preferred + offset) * radius;
+            const z = Math.cos(preferred + offset) * radius;
+            const cost = Math.hypot(x - px, z - pz);
+            if ((!best || cost < best.cost) && fits(x, z)) best = { x, z, cost };
+          }
+        }
       }
+      const { x: psX, z: psZ } = best ?? { x: Math.sin(preferredAngles[0]) * POWER_CORNER_RADIUS, z: Math.cos(preferredAngles[0]) * POWER_CORNER_RADIUS };
+      blockers.push({ x: psX, z: psZ, r: POWER_YARD_FOOTPRINT });
+
+      // Skill sub-stations fan out on the plant's city side, facing the clock tower.
+      const inward = Math.atan2(-psX, -psZ);
+      const spread = Math.min(Math.PI * 1.1, 0.55 * Math.max(1, catSkills.length - 1));
+      const subStations = catSkills.map((skill: any, sIdx: number) => {
+        const t = catSkills.length === 1 ? 0 : sIdx / (catSkills.length - 1) - 0.5;
+        const subAngle = inward + t * spread;
+        return {
+          skill,
+          position: [psX + Math.sin(subAngle) * POWER_YARD_RADIUS, 0, psZ + Math.cos(subAngle) * POWER_YARD_RADIUS],
+        };
+      });
+
+      return { category: cat, color: COLORS[index % COLORS.length], position: [psX, 0, psZ], subStations };
     });
-    return grid;
-  }, [skills]);
+  }, [careerLine, skills]);
+
+  // Arc-length progress of the point on the line nearest to (x, z) — the train moves in arc length too.
+  const progressOnLine = useCallback((x: number, z: number) => {
+    let closestProgress = 0;
+    let closestDistance = Infinity;
+    for (let sample = 0; sample <= 600; sample++) {
+      const point = careerLine.getPointAt(sample / 600);
+      const distance = Math.hypot(point.x - x, point.z - z);
+      if (distance < closestDistance) {
+        closestDistance = distance;
+        closestProgress = sample / 600;
+      }
+    }
+    return closestProgress;
+  }, [careerLine]);
+
+  // Workplaces get widely separated hand-picked lots; if there are more jobs than lots, they are
+  // spread evenly along the line instead, beside it on whichever side has more room.
+  const companyPositions = useMemo<CompanyTownStop[]>(() => {
+    const count = experiences.length;
+    if (count <= COMPANY_LOTS.length) {
+      return experiences.map((exp: any, i: number) => {
+        // With fewer jobs than lots, skip lots evenly so they stay as far apart as possible.
+        const lot = COMPANY_LOTS[count === 1 ? 2 : Math.round((i * (COMPANY_LOTS.length - 1)) / (count - 1))];
+        const station = careerLine.getPointAt(progressOnLine(lot.stopX, lot.stopZ));
+        return { x: lot.x, z: lot.z, stopX: station.x, stopZ: station.z, exp };
+      });
+    }
+
+    const blockers: Obstacle[] = [{ x: 0, z: 0, r: 9.5 }]; // clock tower plaza
+    for (const station of powerGrid as any[]) {
+      blockers.push({ x: station.position[0], z: station.position[2], r: POWER_YARD_FOOTPRINT });
+      for (const sub of station.subStations) blockers.push({ x: sub.position[0], z: sub.position[2], r: 1.2 });
+    }
+    const trackSamples = careerLine.getSpacedPoints(160);
+
+    const placed: CompanyTownStop[] = [];
+    experiences.forEach((exp: any, i: number) => {
+      const progress = 0.06 + (0.88 * i) / (count - 1);
+      const point = careerLine.getPointAt(progress);
+      const tangent = careerLine.getTangentAt(progress);
+      let best: { x: number, z: number, clearance: number } | null = null;
+      for (const side of [i % 2 === 0 ? 1 : -1, i % 2 === 0 ? -1 : 1]) {
+        const x = point.x + tangent.z * side * COMPANY_TRACK_OFFSET;
+        const z = point.z - tangent.x * side * COMPANY_TRACK_OFFSET;
+        let clearance = Infinity;
+        for (const o of blockers) clearance = Math.min(clearance, Math.hypot(o.x - x, o.z - z) - o.r - COMPANY_FOOTPRINT);
+        for (const q of trackSamples) clearance = Math.min(clearance, Math.hypot(q.x - x, q.z - z) - COMPANY_FOOTPRINT - 0.9);
+        for (const c of placed) clearance = Math.min(clearance, Math.hypot(c.x - x, c.z - z) - COMPANY_FOOTPRINT * 2);
+        if (!best || clearance > best.clearance + 0.5) best = { x, z, clearance };
+      }
+      placed.push({ x: best!.x, z: best!.z, stopX: point.x, stopZ: point.z, exp });
+    });
+    return placed;
+  }, [careerLine, experiences, powerGrid, progressOnLine]);
+
+  const careerRoute = useMemo(() => ({
+    route: careerLine,
+    stopProgresses: companyPositions.map((company) => progressOnLine(company.stopX, company.stopZ)),
+  }), [careerLine, companyPositions, progressOnLine]);
+
+  const initialTrainProgress = careerRoute.stopProgresses[0] ?? 0;
+  const trainProgressRef = useRef(initialTrainProgress);
+  const trainDirectionRef = useRef(1);
+  const stateRef = useRef({ targetIndex: 0, isMoving: false, waitTimer: 5, currentProgress: initialTrainProgress, direction: 1 });
+
+  useEffect(() => {
+    const progress = careerRoute.stopProgresses[0] ?? 0;
+    trainProgressRef.current = progress;
+    trainDirectionRef.current = 1;
+    stateRef.current = { targetIndex: 0, isMoving: false, waitTimer: 5, currentProgress: progress, direction: 1 };
+    setCurrentIndex(experiences.length > 0 ? 0 : -1);
+  }, [careerRoute, experiences.length]);
 
   // Project landmarks: resolve each project's kit spec, then place it in its district.
   const landmarkSpecs = useMemo(() => {
@@ -1051,24 +1361,142 @@ function SceneController({ projects, experiences, skills, education, selectedPro
     return specs;
   }, [projects]);
 
+  // Densely sampled footprint of the railway (and each station platform) that nothing may sit on.
+  const railwayObstacles = useMemo<Obstacle[]>(() => {
+    const samples = Math.ceil(careerRoute.route.getLength() / 1.5);
+    const obstacles: Obstacle[] = careerRoute.route.getSpacedPoints(samples).map((point) => ({ x: point.x, z: point.z, r: 1.6 }));
+    companyPositions.forEach((company) => {
+      const length = Math.hypot(company.x - company.stopX, company.z - company.stopZ) || 1;
+      obstacles.push({
+        x: company.stopX + ((company.x - company.stopX) / length) * 1.75,
+        z: company.stopZ + ((company.z - company.stopZ) / length) * 1.75,
+        r: 2.2,
+      });
+    });
+    return obstacles;
+  }, [careerRoute, companyPositions]);
+
+  // Shared ground obstacles for campuses and community hubs.
+  const groundObstacles = useMemo<Obstacle[]>(() => {
+    const obstacles: Obstacle[] = [{ x: 0, z: 0, r: 9.5 }, ...railwayObstacles];
+    for (const station of powerGrid as any[]) {
+      obstacles.push({ x: station.position[0], z: station.position[2], r: POWER_YARD_FOOTPRINT });
+      for (const sub of station.subStations) obstacles.push({ x: sub.position[0], z: sub.position[2], r: 1.2 });
+    }
+    for (const company of companyPositions) obstacles.push({ x: company.x, z: company.z, r: COMPANY_FOOTPRINT });
+    return obstacles;
+  }, [companyPositions, powerGrid, railwayObstacles]);
+
+  // The university campus anchors the community hubs (they are university communities).
+  const universityIndex = useMemo(
+    () => Math.max(0, (education ?? []).findIndex((edu: any) => /univ|degree|bsc|bachelor/i.test(`${edu.type ?? ''} ${edu.institution ?? ''}`))),
+    [education],
+  );
+
+  // Campuses fill clear ground: away from power stations, skill plants, companies and the railway.
+  const campusPlacements = useMemo(
+    () => placeCampuses(
+      education?.length || 0,
+      groundObstacles,
+      (index) => (index === universityIndex
+        ? { angle: UNIVERSITY_ANGLE, radius: UNIVERSITY_RADIUS }
+        : { angle: educationAngle(index, education.length), radius: EDUCATION_RADIUS }),
+    ),
+    [education, groundObstacles, universityIndex],
+  );
+
+  // Community hubs stand around the university campus (the volunteer organisations are university
+  // communities), each on its own clear plot: nothing overlaps and the hubs stand apart.
+  const communityHubs = useMemo(() => {
+    const entries = volunteer as VolunteerEntry[];
+    if (entries.length === 0) return [];
+    const university = campusPlacements[universityIndex] ?? { x: 20, z: 34 };
+    const universityAngle = Math.atan2(university.x, university.z);
+    const universityRadius = Math.hypot(university.x, university.z);
+    const obstacles: Obstacle[] = [...groundObstacles, ...campusPlacements.map((campus) => ({ x: campus.x, z: campus.z, r: CAMPUS_FOOTPRINT }))];
+
+    // Each kind has its own slot; a second hub of the same kind (or an unknown kind) goes beside the campus.
+    const slotIndex = (kind: CommunityHubKind) => {
+      const index = COMMUNITY_SLOTS.findIndex((slot) => slot.kind === kind);
+      return index < 0 ? COMMUNITY_SLOTS.length : index;
+    };
+    const order = entries.map((entry, i) => ({ entry, i, kind: hubKind(entry) })).sort((p, q) => slotIndex(p.kind) - slotIndex(q.kind));
+    const usedKinds = new Set<CommunityHubKind>();
+    const placed: { entry: VolunteerEntry, i: number, kind: CommunityHubKind, x: number, z: number }[] = [];
+    const fits = (x: number, z: number) => {
+      const r = Math.hypot(x, z);
+      if (r + HUB_FOOTPRINT > INSTITUTION_MAX_RADIUS || Math.abs(r - SERVICE_LANE_RADIUS) < 1.2 + HUB_FOOTPRINT) return false;
+      return obstacles.every((o) => Math.hypot(o.x - x, o.z - z) >= o.r + HUB_FOOTPRINT + 1.5)
+        && placed.every((other) => Math.hypot(other.x - x, other.z - z) >= HUB_FOOTPRINT * 2 + COMMUNITY_HUB_GAP);
+    };
+
+    order.forEach(({ entry, i, kind }, rank) => {
+      const slot = usedKinds.has(kind) ? undefined : COMMUNITY_SLOTS.find((item) => item.kind === kind);
+      usedKinds.add(kind);
+      let px: number;
+      let pz: number;
+      if (slot?.place === 'back') {
+        const angle = universityAngle + slot.lane * COMMUNITY_BACK_SPACING;
+        const radius = universityRadius - COMMUNITY_BACK_DISTANCE;
+        px = Math.sin(angle) * radius;
+        pz = Math.cos(angle) * radius;
+      } else {
+        const angle = slot?.place === 'side' ? slot.angle : universityAngle + (rank * Math.PI * 2) / entries.length;
+        px = university.x + Math.sin(angle) * (CAMPUS_FOOTPRINT + 5);
+        pz = university.z + Math.cos(angle) * (CAMPUS_FOOTPRINT + 5);
+      }
+      // Spiral out from the preferred plot until the hub fits.
+      let spot = { x: px, z: pz };
+      search: for (let ring = 0; ring <= 50; ring++) {
+        const steps = Math.max(1, ring * 8);
+        for (let k = 0; k < steps; k++) {
+          const angle = (k / steps) * Math.PI * 2;
+          const x = px + Math.sin(angle) * ring * 0.5;
+          const z = pz + Math.cos(angle) * ring * 0.5;
+          if (fits(x, z)) {
+            spot = { x, z };
+            break search;
+          }
+        }
+      }
+      placed.push({ entry, i, kind, ...spot });
+      obstacles.push({ x: spot.x, z: spot.z, r: HUB_FOOTPRINT });
+    });
+
+    return placed.map(({ entry, i, kind, x, z }) => ({
+      entry,
+      kind,
+      color: entry.color || COMMUNITY_COLORS[i % COMMUNITY_COLORS.length],
+      x,
+      z,
+      // Front faces the default overview camera.
+      rotationY: Math.atan2(0 - x, 45 - z),
+    }));
+  }, [campusPlacements, groundObstacles, universityIndex, volunteer]);
+
+  const hubObstacles = useMemo<Obstacle[]>(() => communityHubs.map((hub) => ({ x: hub.x, z: hub.z, r: HUB_FOOTPRINT })), [communityHubs]);
+
   const landmarkLayout = useMemo(() => {
     const plantPositions = new Map<string, [number, number, number]>();
     const obstacles: Obstacle[] = [{ x: 0, z: 0, r: 5.2 }]; // clock tower plinth
     for (const station of powerGrid as any[]) {
-      obstacles.push({ x: station.position[0], z: station.position[2], r: 5.5 });
+      obstacles.push({ x: station.position[0], z: station.position[2], r: POWER_YARD_FOOTPRINT });
       for (const sub of station.subStations) {
         obstacles.push({ x: sub.position[0], z: sub.position[2], r: 1.2 });
         plantPositions.set(normalizeTechnology(sub.skill.name), sub.position);
       }
     }
     for (const company of companyPositions) obstacles.push({ x: company.x, z: company.z, r: COMPANY_FOOTPRINT });
-    const educationCount = education?.length || 0;
-    for (let i = 0; i < educationCount; i++) {
-      const angle = educationAngle(i, educationCount);
-      obstacles.push({ x: Math.sin(angle) * EDUCATION_RADIUS, z: Math.cos(angle) * EDUCATION_RADIUS, r: CAMPUS_FOOTPRINT });
-    }
+    // Keep project landmarks off the career railway and its station platforms.
+    obstacles.push(...railwayObstacles);
+    for (const campus of campusPlacements) obstacles.push({ x: campus.x, z: campus.z, r: CAMPUS_FOOTPRINT });
+    obstacles.push(...hubObstacles);
 
-    const campusAngle = educationCount > 0 ? educationAngle(0, educationCount) : Math.PI / 4;
+    // Campus projects cluster around the university, inside the university district.
+    const university = campusPlacements[universityIndex];
+    const campusAnchor: Anchor = university
+      ? { angle: Math.atan2(university.x, university.z), radius: Math.hypot(university.x, university.z) }
+      : { angle: Math.PI / 4, radius: 30 };
     const devops = (powerGrid as any[]).find((station) => station.category === 'DevOps');
     const infrastructureAngle = devops ? Math.atan2(devops.position[0], devops.position[2]) : -2.1;
 
@@ -1077,7 +1505,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
         case 'plaza': return { angle: 0, radius: 14 };
         case 'finance': return { angle: -0.95, radius: 14 };
         case 'commerce': return { angle: 0.95, radius: 14 };
-        case 'campus': return { angle: campusAngle, radius: 30 };
+        case 'campus': return campusAnchor;
         case 'infrastructure': return { angle: infrastructureAngle, radius: 31 };
         case 'innovation': return { angle: Math.PI + 0.5, radius: 50 };
         default: {
@@ -1097,7 +1525,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
       obstacles,
     );
     return Object.fromEntries(placed.map((placement) => [placement.id, placement])) as Record<string, PlacedLandmark>;
-  }, [companyPositions, education, landmarkSpecs, powerGrid, projects]);
+  }, [campusPlacements, companyPositions, hubObstacles, landmarkSpecs, powerGrid, projects, railwayObstacles, universityIndex]);
 
   const projectPositions = useMemo(() => {
     const positions: Record<string, [number, number, number]> = {};
@@ -1122,8 +1550,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
       const angle = Math.atan2(x, z);
       const facesOutward = placements[0].radius < TRACK_RADIUS;
       const footprint = Math.max(...placements.map((p) => ARCHETYPES[landmarkSpecs[p.id].archetype].footprint));
-      let radius = Math.hypot(x, z) + (facesOutward ? 1 : -1) * (footprint + 1.9);
-      if (Math.abs(radius - TRACK_RADIUS) < 1.3) radius = TRACK_RADIUS + (facesOutward ? -1.3 : 1.3);
+      const radius = Math.hypot(x, z) + (facesOutward ? 1 : -1) * (footprint + 1.9);
       return {
         district,
         color,
@@ -1206,8 +1633,22 @@ function SceneController({ projects, experiences, skills, education, selectedPro
   }, [projects, selectedSkillId, skills]);
 
   const skylineBuildings = useMemo(
-    () => buildSkyline(skyline?.weeks ?? null, landmarkObstacles, financeClusters),
-    [financeClusters, landmarkObstacles, skyline],
+    () => buildSkyline(
+      skyline?.weeks ?? null,
+      [
+        ...landmarkObstacles,
+        ...railwayObstacles,
+        ...companyPositions.map((company) => ({ x: company.x, z: company.z, r: COMPANY_FOOTPRINT })),
+        ...campusPlacements.map((campus) => ({ x: campus.x, z: campus.z, r: CAMPUS_FOOTPRINT })),
+        ...hubObstacles,
+        ...(powerGrid as any[]).flatMap((station) => [
+          { x: station.position[0], z: station.position[2], r: POWER_YARD_FOOTPRINT },
+          ...station.subStations.map((sub: any) => ({ x: sub.position[0], z: sub.position[2], r: 1.2 })),
+        ]),
+      ],
+      financeClusters,
+    ),
+    [campusPlacements, companyPositions, financeClusters, hubObstacles, landmarkObstacles, powerGrid, railwayObstacles, skyline],
   );
 
   // Rooftop holograms sit on GitHub-ring towers in the half of the city facing the default camera.
@@ -1225,6 +1666,9 @@ function SceneController({ projects, experiences, skills, education, selectedPro
       },
       { text: `POWERED BY  ${topSkills}`, color: '#ffb300', week: 36 },
       { text: 'OPEN TO NEW MISSIONS  >>  PING_ENDPOINT BELOW', color: '#b829ff', week: 9 },
+      ...(volunteer.length > 0
+        ? [{ text: `COMMUNITY_NODES ONLINE  //  ${(volunteer as VolunteerEntry[]).map((entry) => (entry.shortName || entry.organization).toUpperCase()).join('  ◆  ')}`, color: '#3d8bff', week: 14 }]
+        : []),
     ];
     return messages
       .slice(0, quality === 'high' ? messages.length : 3)
@@ -1237,7 +1681,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
           position: [building.x, building.height + 2.3, building.z] as [number, number, number],
         };
       });
-  }, [profileName, projects, quality, skills, skyline, skylineBuildings]);
+  }, [profileName, projects, quality, skills, skyline, skylineBuildings, volunteer]);
 
   // Skill -> project data routes: packets fly from a skill plant to every project using it,
   // or from every skill a selected project uses into that project.
@@ -1289,18 +1733,24 @@ function SceneController({ projects, experiences, skills, education, selectedPro
         );
       } else if (selectedSkillId) {
         let foundPos: [number, number, number] | null = null;
+        let plantPos: [number, number, number] | null = null;
         for (const station of powerGrid as any[]) {
           for (const sub of station.subStations) {
             if (sub.skill.id === selectedSkillId) {
               foundPos = sub.position as [number, number, number];
+              plantPos = station.position as [number, number, number];
               break;
             }
           }
           if (foundPos) break;
         }
-        if (foundPos) {
-          const [x, y, z] = foundPos;
-          controlsRef.current.setLookAt(x - 5, 6, z + 6, x, 1, z, !reducedMotion);
+        if (foundPos && plantPos) {
+          const [x, , z] = foundPos;
+          // Stand just beyond the sub-station, looking back at it with its plant behind.
+          const dx = x - plantPos[0];
+          const dz = z - plantPos[2];
+          const d = Math.hypot(dx, dz) || 1;
+          controlsRef.current.setLookAt(x + (dx / d) * 7, 6, z + (dz / d) * 7, x, 1, z, !reducedMotion);
         }
       } else if (selectedStationCategory) {
         let foundPos: [number, number, number] | null = null;
@@ -1311,9 +1761,19 @@ function SceneController({ projects, experiences, skills, education, selectedPro
           }
         }
         if (foundPos) {
-          const [x, y, z] = foundPos;
-          controlsRef.current.setLookAt(x - 10, 12, z + 15, x, 4, z, !reducedMotion);
+          const [x, , z] = foundPos;
+          // View the corner plant from the city side so its outer sub-station yard is in frame.
+          const r = Math.hypot(x, z) || 1;
+          controlsRef.current.setLookAt(x - (x / r) * 16, 14, z - (z / r) * 16, x, 2, z, !reducedMotion);
         }
+      } else if (focusedVolunteerId && communityHubs.some((hub) => hub.entry.id === focusedVolunteerId)) {
+        const hub = communityHubs.find((item) => item.entry.id === focusedVolunteerId)!;
+        const top = HUB_TOP[hub.kind];
+        controlsRef.current.setLookAt(hub.x + Math.sin(hub.rotationY) * (10 + top * 0.6), 4 + top * 0.7, hub.z + Math.cos(hub.rotationY) * (10 + top * 0.6), hub.x, top * 0.45, hub.z, !reducedMotion);
+      } else if (communityFocused && communityHubs.length > 0) {
+        const cx = communityHubs.reduce((sum, hub) => sum + hub.x, 0) / communityHubs.length;
+        const cz = communityHubs.reduce((sum, hub) => sum + hub.z, 0) / communityHubs.length;
+        controlsRef.current.setLookAt(cx - 6, 36, cz + 20, cx, 0, cz - 2, !reducedMotion);
       } else if (focusedExperienceIndex !== null && companyPositions[focusedExperienceIndex]) {
         const company = companyPositions[focusedExperienceIndex];
         controlsRef.current.setLookAt(company.x - 9, 9, company.z + 12, company.x, 4, company.z, !reducedMotion);
@@ -1321,7 +1781,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
         controlsRef.current.setLookAt(0, 20, 45, 0, 0, 0, !reducedMotion);
       }
     }
-  }, [clockFocused, focusedProjectId, selectedSkillId, selectedStationCategory, landmarkLayout, landmarkSpecs, powerGrid, focusedExperienceIndex, companyPositions, reducedMotion]);
+  }, [clockFocused, focusedProjectId, selectedSkillId, selectedStationCategory, landmarkLayout, landmarkSpecs, powerGrid, focusedExperienceIndex, companyPositions, focusedVolunteerId, communityFocused, communityHubs, reducedMotion]);
 
   // Sync state to UI
   useEffect(() => {
@@ -1334,48 +1794,51 @@ function SceneController({ projects, experiences, skills, education, selectedPro
 
   useFrame((_, delta) => {
     if (experiences.length === 0) return;
-    const { targetIndex, isMoving, waitTimer, currentAngle, totalRotations } = stateRef.current;
-    
-    // Target angle calculation
-    const baseTargetAngle = (targetIndex / experiences.length) * Math.PI * 2;
-    const actualTargetAngle = baseTargetAngle + (totalRotations * Math.PI * 2);
+    const state = stateRef.current;
 
-    if (!isMoving) {
-      if (waitTimer > 0) {
-        stateRef.current.waitTimer -= delta;
+    if (!state.isMoving) {
+      if (state.waitTimer > 0) {
+        state.waitTimer -= delta;
       } else {
-        const nextIndex = targetIndex + 1;
-        if (nextIndex >= experiences.length) {
-          stateRef.current.totalRotations += 1;
-          stateRef.current.targetIndex = 0;
-        } else {
-          stateRef.current.targetIndex = nextIndex;
+        if (experiences.length === 1) {
+          state.waitTimer = 8;
+          return;
         }
+
+        let nextIndex = state.targetIndex + state.direction;
+        if (nextIndex >= experiences.length || nextIndex < 0) {
+          state.direction *= -1;
+          nextIndex = state.targetIndex + state.direction;
+        }
+        const targetProgress = careerRoute.stopProgresses[nextIndex] ?? state.currentProgress;
+        trainDirectionRef.current = Math.sign(targetProgress - state.currentProgress) || state.direction;
+        state.targetIndex = nextIndex;
         setCurrentIndex(-1);
-        stateRef.current.isMoving = true;
-        // Quiet run sound lasting as long as the hop to the next station (one slot at 0.5 rad/s).
-        citySound.playTrainRun(((Math.PI * 2) / experiences.length) / 0.5);
+        state.isMoving = true;
+        const distance = Math.abs(targetProgress - state.currentProgress) * careerRoute.route.getLength();
+        citySound.playTrainRun(Math.max(0.8, distance / 4.5));
       }
     } else {
-      const moveSpeed = 0.5;
-      const newAngle = currentAngle + moveSpeed * delta;
+      const targetProgress = careerRoute.stopProgresses[state.targetIndex] ?? state.currentProgress;
+      const progressStep = (4.5 * delta) / Math.max(1, careerRoute.route.getLength());
+      const remaining = targetProgress - state.currentProgress;
 
-      if (newAngle >= actualTargetAngle) {
-        stateRef.current.currentAngle = actualTargetAngle;
-        trainAngleRef.current = actualTargetAngle;
-        setCurrentIndex(stateRef.current.targetIndex);
-        stateRef.current.isMoving = false;
-        stateRef.current.waitTimer = 8;
+      if (Math.abs(remaining) <= progressStep) {
+        state.currentProgress = targetProgress;
+        trainProgressRef.current = targetProgress;
+        setCurrentIndex(state.targetIndex);
+        state.isMoving = false;
+        state.waitTimer = 8;
       } else {
-        stateRef.current.currentAngle = newAngle;
-        trainAngleRef.current = newAngle;
+        state.currentProgress += Math.sign(remaining) * progressStep;
+        trainProgressRef.current = state.currentProgress;
       }
     }
   });
 
   return (
     <>
-      <CameraControls ref={controlsRef} maxDistance={60} minDistance={2} maxPolarAngle={Math.PI / 2 + 0.1} makeDefault />
+      <CameraControls ref={controlsRef} maxDistance={110} minDistance={2} maxPolarAngle={Math.PI / 2 + 0.1} makeDefault />
       <ambientLight intensity={0.3} color="#00f3ff" />
       <directionalLight position={[20, 30, 10]} intensity={1.5} color="#ff0055" />
       
@@ -1389,9 +1852,9 @@ function SceneController({ projects, experiences, skills, education, selectedPro
 
       <DataFlowRoutes routes={dataRoutes} reducedMotion={reducedMotion} />
 
-      {/* Train and Track */}
-      <TrainTrack radius={22} />
-      <CyberTrain angleRef={trainAngleRef} activeColor={activeColor} radius={22} />
+      {/* Open career route: a winding road between workplaces, never a circular loop. */}
+      <CareerRailway route={careerRoute.route} stops={companyPositions} stopProgresses={careerRoute.stopProgresses} />
+      <CyberTrain route={careerRoute.route} progressRef={trainProgressRef} directionRef={trainDirectionRef} activeColor={activeColor} />
 
       {/* Project landmarks, spread across their districts */}
       {projects.map((proj: any, i: number) => {
@@ -1437,9 +1900,9 @@ function SceneController({ projects, experiences, skills, education, selectedPro
         </group>
       ))}
 
-      {/* Perimeter Companies */}
+      {/* Work-experience neighbourhoods distributed across separate town blocks */}
       {companyPositions.map((cPos: any, i: number) => {
-        const rotationY = cPos.angle + Math.PI; // Face the center
+        const rotationY = Math.atan2(cPos.stopX - cPos.x, cPos.stopZ - cPos.z); // Face the nearby stop
         return (
           <CompanyBuilding
             key={cPos.exp.id ?? i}
@@ -1456,10 +1919,10 @@ function SceneController({ projects, experiences, skills, education, selectedPro
 
       {/* Additional Landmarks */}
       {education?.map((edu: any, index: number) => {
-        const angle = educationAngle(index, education.length);
-        const x = Math.sin(angle) * EDUCATION_RADIUS;
-        const z = Math.cos(angle) * EDUCATION_RADIUS;
-        const rotationY = angle + Math.PI;
+        const campus = campusPlacements[index];
+        if (!campus) return null;
+        const { x, z } = campus;
+        const rotationY = campus.angle + Math.PI; // face the city centre
         return (
           <EducationBuilding
             key={edu.id || index}
@@ -1470,6 +1933,21 @@ function SceneController({ projects, experiences, skills, education, selectedPro
           />
         );
       })}
+      {/* Tech Community Quarter: volunteer organisations around the university */}
+      {communityHubs.map((hub) => (
+        <CommunityHub
+          key={hub.entry.id}
+          entry={hub.entry}
+          kind={hub.kind}
+          color={hub.color}
+          position={[hub.x, 0, hub.z]}
+          rotationY={hub.rotationY}
+          active={focusedVolunteerId === hub.entry.id || communityFocused}
+          reducedMotion={reducedMotion}
+          onSelect={() => onFocusVolunteer?.(hub.entry.id)}
+        />
+      ))}
+
       {/* Flying Traffic */}
       <HoverCar speed={0.4} color="#00f3ff" radiusX={16} radiusZ={12} yOffset={4} phase={0} />
       <HoverCar speed={0.5} color="#ff0055" radiusX={12} radiusZ={16} yOffset={6} phase={Math.PI / 2} reverse={true} />
@@ -1643,6 +2121,45 @@ function ClockPanel({ color }: { color: string }) {
   );
 }
 
+/** Side panel for the Tech Community Quarter: every organisation, with the focused one expanded. */
+function CommunityPanel({ volunteer, focusedId, onSelect }: { volunteer: VolunteerEntry[]; focusedId: string | null; onSelect: (id: string) => void }) {
+  return (
+    <div className="absolute right-4 top-40 z-[110] hidden max-h-[calc(100%-12rem)] w-80 overflow-y-auto rounded-lg border border-[#3d8bff]/40 bg-black/80 p-4 font-mono shadow-[0_0_25px_rgba(61,139,255,0.15)] backdrop-blur-md lg:block">
+      <p className="mb-1 text-xs tracking-[0.16em] text-[#3d8bff]">TECH COMMUNITY QUARTER</p>
+      <p className="mb-3 text-xs leading-relaxed text-gray-400">Volunteer roles in tech communities, around the university campus.</p>
+      <div className="space-y-2">
+        {volunteer.map((entry, i) => {
+          const color = entry.color || COMMUNITY_COLORS[i % COMMUNITY_COLORS.length];
+          const open = focusedId === entry.id || !focusedId;
+          return (
+            <button
+              key={entry.id}
+              onClick={() => onSelect(entry.id)}
+              className="block w-full rounded border bg-white/[0.03] px-3 py-2.5 text-left transition hover:bg-white/[0.07]"
+              style={{ borderColor: focusedId === entry.id ? color : 'rgba(255,255,255,0.1)', boxShadow: focusedId === entry.id ? `0 0 14px ${color}33` : undefined }}
+            >
+              <p className="text-sm font-bold text-white">{entry.organization}</p>
+              {open && (
+                <ul className="mt-1.5 space-y-1.5">
+                  {entry.roles?.map((role, r) => (
+                    <li key={r} className="text-xs leading-snug">
+                      <span style={{ color }}>▶ {role.title}</span>
+                      {role.period && <span className="block pl-3.5 text-white/40">{role.period}</span>}
+                    </li>
+                  ))}
+                  {entry.highlights?.filter(Boolean).map((item, h) => (
+                    <li key={`h${h}`} className="pl-3.5 text-xs leading-snug text-gray-300">{item}</li>
+                  ))}
+                </ul>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 const WEBGL_RESTORE_WAIT_MS = 1500;
 const MAX_WEBGL_RECOVERIES = 3;
 
@@ -1651,6 +2168,7 @@ export default function UnifiedCity({
   experiences = [],
   skills = [],
   education = [],
+  volunteer = [],
   isActive = true,
   quality = 'high',
   reducedMotion = false,
@@ -1664,6 +2182,7 @@ export default function UnifiedCity({
   experiences?: any[],
   skills?: any[],
   education?: any[],
+  volunteer?: VolunteerEntry[],
   isActive?: boolean,
   quality?: 'low' | 'high',
   reducedMotion?: boolean,
@@ -1680,6 +2199,8 @@ export default function UnifiedCity({
   const [selectedStationCategory, setSelectedStationCategory] = useState<string | null>(null);
   const [focusedExperienceIndex, setFocusedExperienceIndex] = useState<number | null>(null);
   const [clockFocused, setClockFocused] = useState(false);
+  const [communityFocused, setCommunityFocused] = useState(false);
+  const [focusedVolunteerId, setFocusedVolunteerId] = useState<string | null>(null);
   // Adaptive resolution: drop to 1x pixel ratio when the frame rate cannot keep up.
   const [lowDpr, setLowDpr] = useState(false);
   // The browser can drop the city's WebGL context (seen on integrated GPUs while the scene and its text
@@ -1757,6 +2278,8 @@ export default function UnifiedCity({
 
   const handleSelectProject = (project: any | null) => {
     setClockFocused(false);
+    setCommunityFocused(false);
+    setFocusedVolunteerId(null);
     setFocusedExperienceIndex(null);
     setSelectedProjectId(project?.id || null);
     if (project) { setSelectedSkillId(null); setSelectedStationCategory(null); citySound.play('select'); }
@@ -1764,6 +2287,8 @@ export default function UnifiedCity({
 
   const handleSelectSkill = (skill: any | null) => {
     setClockFocused(false);
+    setCommunityFocused(false);
+    setFocusedVolunteerId(null);
     setFocusedExperienceIndex(null);
     setSelectedSkillId(skill?.id || null);
     if (skill) { setSelectedProjectId(null); setSelectedStationCategory(null); citySound.play('select'); }
@@ -1771,6 +2296,8 @@ export default function UnifiedCity({
 
   const handleSelectStation = (category: string | null) => {
     setClockFocused(false);
+    setCommunityFocused(false);
+    setFocusedVolunteerId(null);
     setFocusedExperienceIndex(null);
     setSelectedStationCategory(category);
     if (category) { setSelectedProjectId(null); setSelectedSkillId(null); citySound.play('select'); }
@@ -1782,6 +2309,8 @@ export default function UnifiedCity({
     setSelectedStationCategory(null);
     setFocusedExperienceIndex(null);
     setClockFocused(false);
+    setCommunityFocused(false);
+    setFocusedVolunteerId(null);
   }, []);
 
   const focusClock = useCallback(() => {
@@ -1794,6 +2323,13 @@ export default function UnifiedCity({
     clearFocus();
     setFocusedExperienceIndex(index);
     citySound.play('focus');
+  }, [clearFocus]);
+
+  const focusCommunity = useCallback((id: string | null = null) => {
+    clearFocus();
+    setCommunityFocused(true);
+    setFocusedVolunteerId(id);
+    citySound.play(id ? 'select' : 'focus');
   }, [clearFocus]);
 
   const returnToOverview = useCallback(() => {
@@ -1843,6 +2379,13 @@ export default function UnifiedCity({
     { label: 'Inspect project core', meta: 'projects', icon: <Cpu size={16} />, action: () => handleSelectProject(projects[0] || null) },
     { label: 'Follow career transit', meta: 'experience timeline', icon: <Briefcase size={16} />, action: () => focusExperience(0) },
     { label: 'Focus the clock tower', meta: 'clock time landmark', icon: <Clock size={16} />, action: focusClock },
+    ...(volunteer.length > 0 ? [{ label: 'Visit the tech community quarter', meta: 'community volunteer ieee foss rotaract', icon: <Users size={16} />, action: () => focusCommunity() }] : []),
+    ...volunteer.map((entry) => ({
+      label: `Community: ${entry.organization}`,
+      meta: `community volunteer ${entry.roles?.map((role) => role.title).join(' ') || ''}`,
+      icon: <Users key={`vol-icon-${entry.id}`} size={16} />,
+      action: () => focusCommunity(entry.id),
+    })),
     { label: 'Open skill power grid', meta: 'skills technologies', icon: <Zap size={16} />, action: () => handleSelectSkill(skills[0] || null) },
     { label: 'Open communication channel', meta: 'contact message', icon: <MessageSquare size={16} />, action: () => scrollToSection('ping') },
     ...projects.map((project: any) => ({
@@ -1876,6 +2419,11 @@ export default function UnifiedCity({
         <button onClick={() => focusExperience(0)} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-pink-500/10 hover:text-pink-400">
           <Briefcase size={15} /> CAREER
         </button>
+        {volunteer.length > 0 && (
+          <button onClick={() => focusCommunity()} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-blue-500/10 hover:text-[#3d8bff]">
+            <Users size={15} /> COMMUNITY
+          </button>
+        )}
         <button onClick={() => handleSelectSkill(skills[0] || null)} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-emerald-500/10 hover:text-emerald-400">
           <Zap size={15} /> GRID
         </button>
@@ -1987,6 +2535,9 @@ export default function UnifiedCity({
       </div>
 
       {clockFocused && <ClockPanel color={activeColor} />}
+      {communityFocused && volunteer.length > 0 && (
+        <CommunityPanel volunteer={volunteer} focusedId={focusedVolunteerId} onSelect={(id) => focusCommunity(id)} />
+      )}
 
       {selectedSkill && (
         <div className="absolute right-4 top-40 z-[110] hidden w-72 rounded-lg border border-neon-emerald/30 bg-black/80 p-4 font-mono shadow-[0_0_25px_rgba(0,255,157,0.12)] backdrop-blur-md lg:block">
@@ -2010,7 +2561,7 @@ export default function UnifiedCity({
       )}
 
       {/* Return Button Overlay */}
-      <div className={`absolute bottom-8 left-1/2 z-[200] -translate-x-1/2 transition-all duration-500 ${selectedProjectId || selectedSkillId || selectedStationCategory || focusedExperienceIndex !== null || clockFocused ? 'opacity-100 translate-y-0' : 'pointer-events-none translate-y-10 opacity-0'}`}>
+      <div className={`absolute bottom-8 left-1/2 z-[200] -translate-x-1/2 transition-all duration-500 ${selectedProjectId || selectedSkillId || selectedStationCategory || focusedExperienceIndex !== null || clockFocused || communityFocused ? 'opacity-100 translate-y-0' : 'pointer-events-none translate-y-10 opacity-0'}`}>
         <button
           onClick={returnToOverview}
           className="flex items-center gap-2 bg-black/80 border border-neon-cyan text-neon-cyan px-6 py-3 rounded font-mono hover:bg-neon-cyan/20 hover:scale-105 transition-all shadow-[0_0_20px_rgba(0,243,255,0.2)]"
@@ -2052,6 +2603,10 @@ export default function UnifiedCity({
           experiences={experiences} 
           skills={skills}
           education={education}
+          volunteer={volunteer}
+          focusedVolunteerId={focusedVolunteerId}
+          communityFocused={communityFocused}
+          onFocusVolunteer={focusCommunity}
           onActiveExpChange={handleActiveChange}
           selectedProjectId={selectedProjectId}
           onSelectProject={handleSelectProject}

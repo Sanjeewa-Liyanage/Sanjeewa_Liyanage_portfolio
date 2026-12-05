@@ -1,7 +1,7 @@
 'use client';
 
 // COURIER-01: a hover robot that tours the project landmarks.
-// It drives out to a service ring just inside the train track, follows the ring, then pulls up
+// It drives out to a circular service lane (kept free of buildings), follows the lane, then pulls up
 // in front of the next landmark, scans it, and reports the arrival so the page can show details.
 // All motion lives in refs inside useFrame; React only hears about leg starts and arrivals.
 
@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Billboard, Text } from '@react-three/drei';
 import * as THREE from 'three';
+import { SERVICE_LANE_RADIUS } from '@/lib/landmarks';
 
 export interface CourierStop {
   id: string;
@@ -24,7 +25,7 @@ export type CourierEvent =
   | { phase: 'transit'; toId: string; stop: number; total: number }
   | { phase: 'arrived'; id: string; stop: number; total: number };
 
-const SERVICE_RING = 19.6; // inside the train track, outside the filler towers
+const SERVICE_RING = SERVICE_LANE_RADIUS; // outside the central filler towers
 const SPEED = 3.6; // world units per second
 const DWELL_SECONDS = 9;
 const TURN_RATE = 6;

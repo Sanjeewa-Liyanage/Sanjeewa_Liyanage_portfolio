@@ -11,9 +11,11 @@
 export type CitySfx = 'select' | 'focus' | 'arrive' | 'scan' | 'clock';
 
 const STORAGE_KEY = 'cyber-city-sound';
-const MASTER_VOLUME = 0.55;
+const MASTER_VOLUME = 0.88;
 const AMBIENT_VOLUME = 0.3;
 const SFX_VOLUME = 0.5;
+/** Level of the train's run (rumble, motor and wheel clacks) within the effects bus. */
+const TRAIN_VOLUME = 0.9;
 
 type AudioContextCtor = typeof AudioContext;
 
@@ -341,7 +343,7 @@ class CitySoundEngine {
     this.tone(t, 110, 'sine', 0.12, 0.8, 165);
   }
 
-  /** Train run, kept low: track rumble, an electric motor that spins up and eases off, and wheel clacks. */
+  /** Train run: track rumble, an electric motor that spins up and eases off, and wheel clacks. */
   private playTrain(t: number, duration: number) {
     const ctx = this.ctx!;
     const end = t + duration;
@@ -350,8 +352,8 @@ class CitySoundEngine {
 
     const out = ctx.createGain();
     out.gain.setValueAtTime(0.0001, t);
-    out.gain.exponentialRampToValueAtTime(0.5, t + fadeIn);
-    out.gain.setValueAtTime(0.5, end - fadeOut);
+    out.gain.exponentialRampToValueAtTime(TRAIN_VOLUME, t + fadeIn);
+    out.gain.setValueAtTime(TRAIN_VOLUME, end - fadeOut);
     out.gain.exponentialRampToValueAtTime(0.0001, end);
     out.connect(this.sfxBus!);
 

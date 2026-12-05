@@ -261,6 +261,47 @@
   ],
   "projects": [
     {
+      "id": "p1796483721082",
+      "title": "Sancore Pos",
+      "description": "SanCore POS is a web-based point-of-sale and business management system for sales, purchasing, payments, inventory, pricing, customers, and suppliers. It supports multiple locations and registers with role-based access, cashier sessions, audit trails, returns, and FIFO inventory valuation.",
+      "architecture": "SanCore POS uses a Laravel modular-monolith architecture, with business logic separated into domain modules such as Sales, POS, Inventory, Purchasing, Payments, and Identity. Laravel and MySQL power the backend, while Blade, React, TypeScript, Vite, and Tailwind CSS provide the user interface.",
+      "techStack": [
+        "Laravel",
+        "React",
+        "Blade",
+        "MySQL"
+      ],
+      "githubUrl": "",
+      "method": "GET",
+      "endpoint": "/api/v1/SancorePos",
+      "status": "ongoing",
+      "type": "project",
+      "demoUrl": "pos.sancoresystems.com"
+    },
+    {
+      "id": "p1796472764089",
+      "title": "Official Web of FAS UWU",
+      "description": "This is the Faculty of Applied Sciences (FAS) website, which publishes public pages for departments, staff and lecturer profiles. Lecturers can sign in and edit their own profiles, including custom sections such as clubs, awards and social work. Visitors see the updated profiles on pages like /people/{slug}.",
+      "architecture": "he project is a monorepo with a Next.js frontend in apps/web and a Java backend with REST APIs under /api/v1, served at localhost:8080. The backend stores data in a database with Flyway migrations and handles authentication and profile validation. After a profile is saved, the backend sends a revalidate signal to the frontend, so the cached public pages refresh.",
+      "techStack": [
+        "Spring Boot",
+        "Next.js",
+        "MySQL",
+        "Docker"
+      ],
+      "githubUrl": "",
+      "method": "GET",
+      "endpoint": "/api/v1/FASWEB",
+      "status": "ongoing",
+      "type": "project",
+      "demoUrl": "fas.uwu.ac.lk",
+      "landmark": {
+        "archetype": "campus",
+        "district": "campus",
+        "emblem": "graduation-cap"
+      }
+    },
+    {
       "id": "p1796251446348",
       "title": "IMPETUS - International Research Conference Web",
       "description": "A professional research conference website for UWU and IEEE UWU SB, providing conference information, submissions, schedules, speakers, and event updates. The website is developed and maintained by the CSI Dev Team at UWU.",
@@ -333,7 +374,10 @@
       "method": "GET",
       "endpoint": "/api/v1/projects/themathsclass",
       "demoUrl": "https://themathsclz.lk/",
-      "status": "completed"
+      "status": "completed",
+      "landmark": {
+        "district": "finance"
+      }
     },
     {
       "id": "p1784617379093",
@@ -431,6 +475,69 @@
         "Building responsive frontend components using React and Next.js.",
         "Managing system data flow with Java and TypeScript."
       ]
+    }
+  ],
+  "volunteer": [
+    {
+      "id": "vol-ieee-sl",
+      "organization": "IEEE Sri Lanka Section",
+      "shortName": "IEEE SL SECTION",
+      "hub": "uplink",
+      "color": "#00b5e2",
+      "roles": [
+        {
+          "title": "IEEEXtreme Student Branch Ambassador",
+          "period": "IEEEXtreme 19.0"
+        }
+      ],
+      "highlights": []
+    },
+    {
+      "id": "vol-ieee-uwu",
+      "organization": "IEEE Student Branch UWU",
+      "shortName": "IEEE SB UWU",
+      "hub": "lab",
+      "color": "#3d8bff",
+      "parentId": "vol-ieee-sl",
+      "roles": [
+        {
+          "title": "Webmaster",
+          "period": "2026 - 2027"
+        },
+        {
+          "title": "Membership Development Member",
+          "period": "2025 - 2026"
+        }
+      ],
+      "highlights": []
+    },
+    {
+      "id": "vol-foss-uwu",
+      "organization": "FOSS UWU",
+      "shortName": "FOSS UWU",
+      "hub": "commons",
+      "color": "#00ff9d",
+      "roles": [
+        {
+          "title": "Technical Team Member",
+          "period": "2024 - 2025, 2025 - 2026"
+        }
+      ],
+      "highlights": []
+    },
+    {
+      "id": "vol-rotaract-uwu",
+      "organization": "Rotaract Club UWU",
+      "shortName": "ROTARACT UWU",
+      "hub": "hall",
+      "color": "#ff3d8b",
+      "roles": [
+        {
+          "title": "Co-Director, Public Relations and Digital Services Avenue",
+          "period": ""
+        }
+      ],
+      "highlights": []
     }
   ]
 }

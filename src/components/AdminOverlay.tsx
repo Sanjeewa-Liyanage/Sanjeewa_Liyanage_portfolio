@@ -6,6 +6,7 @@ import { Terminal, X, Save, Plus, Trash2, Upload, Download } from 'lucide-react'
 import { useRouter } from 'next/navigation';
 import portfolioDataJson from '../../data/portfolio.json';
 import LandmarkEditor from './LandmarkEditor';
+import CompanyBuildingEditor from './CompanyBuildingEditor';
 
 export default function AdminOverlay() {
   const [isOpen, setIsOpen] = useState(false);
@@ -614,6 +615,19 @@ export default function AdminOverlay() {
                                         }}
                                       />
                                     </div>
+                                    <CompanyBuildingEditor
+                                      exp={exp}
+                                      onChange={({ buildingType, buildingColor }) => {
+                                        const newExp = [...portfolioData.experience];
+                                        const next = { ...newExp[index] };
+                                        delete next.buildingType;
+                                        delete next.buildingColor;
+                                        if (buildingType) next.buildingType = buildingType;
+                                        if (buildingColor) next.buildingColor = buildingColor;
+                                        newExp[index] = next;
+                                        setPortfolioData({ ...portfolioData, experience: newExp });
+                                      }}
+                                    />
                                   </div>
                                 </div>
                               ))}
