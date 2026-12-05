@@ -1977,45 +1977,134 @@ function SceneController({ projects, experiences, skills, education, volunteer =
 // CELESTIAL BODIES & SPACESHIP
 // ==========================================
 
+// Both hang in the sky above the far skyline and ignore the fog, so they stay bright at that distance.
+const MOON_POSITION: [number, number, number] = [-60, 42, -135];
+const SATURN_POSITION: [number, number, number] = [78, 36, -145];
+
+function makeCanvasTexture(size: number, draw: (ctx: CanvasRenderingContext2D, size: number) => void) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  draw(canvas.getContext('2d')!, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** Soft radial glow drawn as a camera-facing sprite. */
+function useGlowTexture(color: string) {
+  const texture = useMemo(() => makeCanvasTexture(128, (ctx, size) => {
+    const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    gradient.addColorStop(0, color);
+    gradient.addColorStop(0.35, color + '66');
+    gradient.addColorStop(1, color + '00');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, size, size);
+  }), [color]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  return texture;
+}
+
 function Moon() {
+  // A pale cratered surface: dark maria patches and small rimmed craters, the same on every visit.
+  const surface = useMemo(() => makeCanvasTexture(512, (ctx, size) => {
+    const random = mulberry32(7);
+    ctx.fillStyle = '#f2efe4';
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 9; i++) {
+      ctx.fillStyle = 'rgba(150, 150, 160, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(random() * size, size * 0.2 + random() * size * 0.6, 30 + random() * 60, 20 + random() * 40, random() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 70; i++) {
+      const x = random() * size;
+      const y = random() * size;
+      const r = 3 + random() * 14;
+      ctx.fillStyle = 'rgba(120, 120, 130, 0.45)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(x - r * 0.15, y - r * 0.15, r, Math.PI * 0.9, Math.PI * 1.9);
+      ctx.stroke();
+    }
+  }), []);
+  useEffect(() => () => surface.dispose(), [surface]);
+  const glow = useGlowTexture('#fff6d8');
+
   return (
-    <group position={[-70, 50, -100]}>
-      <mesh>
-        <sphereGeometry args={[12, 32, 32]} />
-        <meshStandardMaterial color="#fffbe6" emissive="#fffbe6" emissiveIntensity={0.1} roughness={0.8} />
-      </mesh>
-      {/* Glow */}
-      <mesh>
-        <sphereGeometry args={[12.8, 32, 32]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.05} />
+    <group position={MOON_POSITION}>
+      <sprite scale={[62, 62, 1]}>
+        <spriteMaterial map={glow} transparent opacity={0.55} depthWrite={false} fog={false} blending={THREE.AdditiveBlending} />
+      </sprite>
+      <mesh rotation={[0.2, -0.6, 0]}>
+        <sphereGeometry args={[14, 48, 48]} />
+        <meshBasicMaterial map={surface} fog={false} toneMapped={false} />
       </mesh>
     </group>
   );
 }
 
 function Saturn() {
-  const ringRef = useRef<THREE.Mesh>(null);
-  useFrame(() => {
-    if (ringRef.current) {
-      ringRef.current.rotation.z += 0.002;
+  const groupRef = useRef<THREE.Group>(null);
+  // Cream-and-tan cloud bands across the planet.
+  const bands = useMemo(() => makeCanvasTexture(256, (ctx, size) => {
+    const colors = ['#e9d3a6', '#d8b77f', '#f1e0bb', '#c9a56d', '#e4c995', '#b8935e', '#efdcb2'];
+    const random = mulberry32(11);
+    let y = 0;
+    while (y < size) {
+      const height = 6 + random() * 22;
+      ctx.fillStyle = colors[Math.floor(random() * colors.length)];
+      ctx.fillRect(0, y, size, height);
+      y += height;
     }
+  }), []);
+  // Ring bands with the dark Cassini gap; ringGeometry uses planar UVs, so draw them radially.
+  const rings = useMemo(() => makeCanvasTexture(512, (ctx, size) => {
+    const c = size / 2;
+    const inner = 0.56; // ring inner radius / outer radius
+    const gradient = ctx.createRadialGradient(c, c, c * inner, c, c, c);
+    gradient.addColorStop(0, 'rgba(200, 175, 130, 0.15)');
+    gradient.addColorStop(0.25, 'rgba(225, 200, 150, 0.75)');
+    gradient.addColorStop(0.55, 'rgba(240, 220, 175, 0.9)');
+    gradient.addColorStop(0.62, 'rgba(20, 15, 10, 0.1)');
+    gradient.addColorStop(0.68, 'rgba(215, 190, 145, 0.7)');
+    gradient.addColorStop(0.95, 'rgba(190, 165, 120, 0.45)');
+    gradient.addColorStop(1, 'rgba(190, 165, 120, 0)');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(c, c, c, 0, Math.PI * 2);
+    ctx.arc(c, c, c * inner, 0, Math.PI * 2, true);
+    ctx.fill();
+  }), []);
+  useEffect(() => () => { bands.dispose(); rings.dispose(); }, [bands, rings]);
+  const glow = useGlowTexture('#ffd9a0');
+
+  useFrame((_, delta) => {
+    if (groupRef.current) groupRef.current.rotation.y += delta * 0.05;
   });
 
   return (
-    <group position={[90, 60, -80]} rotation={[0.4, -0.2, 0.3]}>
-      <mesh>
-        <sphereGeometry args={[10, 32, 32]} />
-        <meshStandardMaterial color="#f0d5a3" roughness={0.6} />
-      </mesh>
-      {/* Rings */}
-      <mesh ref={ringRef} rotation={[-Math.PI / 2.2, 0, 0]}>
-        <ringGeometry args={[14, 22, 64]} />
-        <meshStandardMaterial color="#d4b48c" side={THREE.DoubleSide} transparent opacity={0.8} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2.2, 0, 0]}>
-        <ringGeometry args={[23, 24, 64]} />
-        <meshStandardMaterial color="#f0d5a3" side={THREE.DoubleSide} transparent opacity={0.5} />
-      </mesh>
+    <group position={SATURN_POSITION}>
+      <sprite scale={[46, 46, 1]}>
+        <spriteMaterial map={glow} transparent opacity={0.35} depthWrite={false} fog={false} blending={THREE.AdditiveBlending} />
+      </sprite>
+      {/* Tilted so the rings read as an ellipse from the city */}
+      <group rotation={[0.42, 0, -0.32]}>
+        <group ref={groupRef}>
+          <mesh>
+            <sphereGeometry args={[8, 48, 48]} />
+            <meshBasicMaterial map={bands} fog={false} toneMapped={false} />
+          </mesh>
+        </group>
+        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[11, 19.5, 128]} />
+          <meshBasicMaterial map={rings} side={THREE.DoubleSide} transparent depthWrite={false} fog={false} toneMapped={false} />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -2576,7 +2665,7 @@ export default function UnifiedCity({
         
         {/* Sky Elements */}
         <Moon />
-        {quality === 'high' && <Saturn />}
+        <Saturn />
         {quality === 'high' && !reducedMotion && <Spaceship />}
         
         <SceneController 
