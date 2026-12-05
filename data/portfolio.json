@@ -333,7 +333,7 @@
       "method": "GET",
       "endpoint": "/api/v1/projects/themathsclass",
       "demoUrl": "https://themathsclz.lk/",
-      "status": "ongoing"
+      "status": "completed"
     },
     {
       "id": "p1784617379093",
@@ -368,10 +368,26 @@
       "method": "GET",
       "endpoint": "/api/v1/research/architecture",
       "status": "ongoing",
-      "type": "research"
+      "type": "research",
+      "landmark": {
+        "modules": [
+          "containers",
+          "antenna",
+          "ai-orb"
+        ]
+      }
     }
   ],
   "experience": [
+    {
+      "id": "e1796422618165",
+      "timestamp": "Present",
+      "organization": "SanCore Systems Pvt. Ltd",
+      "role": "Founder",
+      "breakdown": [
+        "I founded SanCore Systems (Pvt) Ltd, where I develop and manage software applications and AI systems. My role combines hands-on development with managing the company’s software and AI projects."
+      ]
+    },
     {
       "id": "e1784653962527",
       "timestamp": "2022 - 2023",

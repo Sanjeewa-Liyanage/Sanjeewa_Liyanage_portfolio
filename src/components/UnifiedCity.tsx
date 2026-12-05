@@ -4,60 +4,31 @@ import { useRef, useState, useMemo, useEffect, useLayoutEffect, useCallback } fr
 import type { MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Billboard, Html, Stars, Text, CameraControls, Line, PerformanceMonitor } from '@react-three/drei';
-import { EffectComposer, Bloom, Noise, Vignette } from '@react-three/postprocessing';
+import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import type { ContributionSkyline } from '@/lib/github';
+import { citySound } from '@/lib/citySound';
 import { ARCHETYPES, DISTRICTS, TRACK_RADIUS, centroidAnchor, landmarkSeedAngle, layoutLandmarks, resolveLandmark } from '@/lib/landmarks';
 import type { Anchor, DistrictId, LandmarkSpec, Obstacle, PlacedLandmark } from '@/lib/landmarks';
 import { Landmark, ThinEdges, WorkerRobot, landmarkTop } from './city/Landmark';
 import { Courier } from './city/Courier';
+import { CAMPUS_FOOTPRINT, COMPANY_FOOTPRINT, CompanyBuilding, EducationBuilding } from './city/Institutions';
 import type { CourierEvent, CourierStop } from './city/Courier';
 import {
   Briefcase,
   ChevronLeft,
+  Clock,
   Cpu,
-  ExternalLink,
-  GitBranch,
   Map as MapIcon,
   MessageSquare,
-  Pause,
-  Play,
-  Radio,
   Search,
-  SkipForward,
+  Volume2,
+  VolumeX,
   X,
   Zap,
 } from 'lucide-react';
 
 const COLORS = ['#00f3ff', '#ff0055', '#00ff9d', '#ffb300', '#b829ff'];
-
-const TOUR_STEPS = [
-  {
-    eyebrow: 'CITY BOOT SEQUENCE',
-    title: 'Cyber Metropolis',
-    description: 'A living map of projects, experience, education, and technical systems.',
-  },
-  {
-    eyebrow: 'MISSION 01 // PROJECT DISTRICTS',
-    title: 'Every project is a landmark',
-    description: 'Each build gets its own landmark in the district that fits it. Follow the light beams to find them all.',
-  },
-  {
-    eyebrow: 'MISSION 02 // CAREER TRANSIT',
-    title: 'Experience moves around the city',
-    description: 'The transit ring connects each organization and follows the career timeline.',
-  },
-  {
-    eyebrow: 'MISSION 03 // POWER GRID',
-    title: 'Skills power real projects',
-    description: 'Selecting a technology energizes every project that uses it.',
-  },
-  {
-    eyebrow: 'MISSION COMPLETE',
-    title: 'Open a communication channel',
-    description: 'Continue exploring freely or transmit a message from the contact terminal.',
-  },
-] as const;
 
 const EDUCATION_RADIUS = 35;
 
@@ -396,7 +367,7 @@ function createMarqueeTexture(text: string) {
   context.fillText(segment, 0, height / 2 + 4);
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   return { texture, aspect: canvas.width / height };
 }
 
@@ -608,171 +579,25 @@ function CyberTrain({ angleRef, activeColor, radius = 22 }: { angleRef: MutableR
 }
 
 // ==========================================
-// EXPERIENCE COMPANIES (Around City)
-// ==========================================
-
-function CompanyBuilding({ position, rotation, themeColor, isCurrent, name }: any) {
-  const groupRef = useRef<THREE.Group>(null);
-  const h = 8;
-  const w = 4;
-  const d = 4;
-
-  useFrame((state) => {
-    if (groupRef.current && isCurrent) {
-      const pulse = 1 + Math.sin(state.clock.elapsedTime * 3) * 0.015;
-      groupRef.current.scale.setScalar(pulse);
-    } else if (groupRef.current) {
-      groupRef.current.scale.setScalar(1);
-    }
-  });
-
-  return (
-    <group position={position} rotation={rotation} ref={groupRef}>
-      <mesh position={[0, h / 2, 0]}>
-        <boxGeometry args={[w, h, d]} />
-        <meshStandardMaterial color="#08080f" emissive={themeColor} emissiveIntensity={isCurrent ? 0.35 : 0} metalness={0.9} roughness={0.15} />
-      </mesh>
-      <mesh position={[0, h / 2, 0]}>
-        <boxGeometry args={[w + 0.05, h + 0.05, d + 0.05]} />
-        <meshBasicMaterial color={themeColor} wireframe transparent opacity={isCurrent ? 0.9 : 0.12} />
-      </mesh>
-      
-      {/* Name label */}
-      <Text
-        position={[0, h + 1.2, 0]}
-        fontSize={0.7}
-        color={isCurrent ? '#ffffff' : '#666666'}
-        anchorX="center"
-        anchorY="bottom"
-        outlineWidth={0.04}
-        outlineColor={isCurrent ? themeColor : '#222'}
-      >
-        {name}
-      </Text>
-    </group>
-  );
-}
-
-function EducationBuilding({ position, rotation, color, name, type }: any) {
-  const h = 10;
-  const w = 4;
-  const d = 4;
-  return (
-    <group position={position} rotation={rotation}>
-      <mesh position={[0, h / 2, 0]}>
-        <boxGeometry args={[w, h, d]} />
-        <meshStandardMaterial color="#06060c" metalness={0.9} roughness={0.15} />
-      </mesh>
-      <mesh position={[0, h / 2, 0]}>
-        <boxGeometry args={[w + 0.08, h + 0.08, d + 0.08]} />
-        <meshBasicMaterial color={color} wireframe transparent opacity={0.25} />
-      </mesh>
-      <mesh position={[0, h + 2.5, 0]}>
-        <coneGeometry args={[1.2, 5, 4]} />
-        <meshBasicMaterial color={color} wireframe transparent opacity={0.8} />
-      </mesh>
-      <Text
-        position={[0, h + 6.8, 0]}
-        fontSize={0.4}
-        color={color}
-        anchorX="center"
-        anchorY="bottom"
-        outlineWidth={0.03}
-        outlineColor="#000"
-      >
-        [{type}]
-      </Text>
-      <Text
-        position={[0, h + 7.5, 0]}
-        fontSize={0.6}
-        color="#ffffff"
-        anchorX="center"
-        anchorY="bottom"
-        outlineWidth={0.04}
-        outlineColor={color}
-      >
-        {name}
-      </Text>
-    </group>
-  );
-}
-
-
-// ==========================================
 // PROJECTS & OTHERS
 // ==========================================
 
-function ProjectHUD({ project, color, onSelect, isSelected, labelY = 6 }: any) {
+function ProjectLabel({ project, color, labelY = 6 }: any) {
   return (
-    <>
-      {!isSelected && (
-        <Billboard position={[0, labelY, 0]}>
-          <Text
-            fontSize={0.5}
-            maxWidth={9}
-            textAlign="center"
-            color="#ffffff"
-            anchorX="center"
-            anchorY="bottom"
-            outlineWidth={0.05}
-            outlineColor={color}
-          >
-            {project.title}
-          </Text>
-        </Billboard>
-      )}
-      {isSelected && (
-        <Html distanceFactor={12} position={[2, 3, 0]} center zIndexRange={[100, 0]}>
-          <div
-            className="bg-black/90 border shadow-lg p-5 rounded-lg w-96 font-mono backdrop-blur-md pointer-events-auto relative"
-            style={{ borderColor: color, boxShadow: `0 0 20px ${color}66` }}
-          >
-            <button
-              onClick={(e) => { e.stopPropagation(); onSelect(null); }}
-              className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors"
-            >
-              <X size={20} />
-            </button>
-            <h3 className="text-xl font-bold text-white mb-2 pr-6">{project.title}</h3>
-            {project.endpoint && (
-              <div
-                className="mb-3 text-xs px-2 py-1 rounded inline-block border"
-                style={{ backgroundColor: `${color}22`, color: color, borderColor: `${color}55` }}
-              >
-                {project.endpoint}
-              </div>
-            )}
-            <p className="text-xs text-gray-300 mb-4 h-20 overflow-y-auto custom-scrollbar">{project.description}</p>
-            {project.techStack && (
-              <div className="mb-4">
-                <div className="text-[10px] text-gray-500 mb-1">TECH STACK</div>
-                <div className="flex flex-wrap gap-1">
-                  {project.techStack.map((tech: string) => (
-                    <span key={tech} className="text-[10px] bg-white/5 border border-white/10 px-1.5 py-0.5 rounded text-gray-300">
-                      {tech}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-            <div className="flex gap-2 mt-4 pt-4 border-t border-white/10 font-sans">
-              {project.githubUrl && (
-                <a href={project.githubUrl} target="_blank" rel="noreferrer" className="flex-1 flex items-center justify-center gap-2 py-1.5 bg-white/10 hover:bg-white/20 rounded text-white text-xs transition-colors">
-                  <GitBranch size={12} /> Source
-                </a>
-              )}
-              {project.demoUrl && (
-                <a href={project.demoUrl} target="_blank" rel="noreferrer"
-                  className="flex-1 flex items-center justify-center gap-2 py-1.5 border rounded text-xs transition-colors"
-                  style={{ backgroundColor: `${color}22`, borderColor: `${color}66`, color: color }}>
-                  <ExternalLink size={12} /> Live Demo
-                </a>
-              )}
-            </div>
-          </div>
-        </Html>
-      )}
-    </>
+    <Billboard position={[0, labelY, 0]}>
+      <Text
+        fontSize={0.5}
+        maxWidth={9}
+        textAlign="center"
+        color="#ffffff"
+        anchorX="center"
+        anchorY="bottom"
+        outlineWidth={0.05}
+        outlineColor={color}
+      >
+        {project.title}
+      </Text>
+    </Billboard>
   );
 }
 
@@ -949,12 +774,14 @@ function HoverCar({ speed = 0.4, color = "#00f3ff", radiusX = 16, radiusZ = 12, 
   );
 }
 
-const CLOCK_TEXTURE_SIZE = 512;
+const CLOCK_TEXTURE_SIZE = 512; // drawing units; the canvas itself is rendered at 2x for close-ups
+const CLOCK_TEXTURE_SCALE = 2;
 const HOME_TIME_ZONE = 'Asia/Colombo';
 
 function drawClockFace(context: CanvasRenderingContext2D, accent: string) {
   const size = CLOCK_TEXTURE_SIZE;
   const center = size / 2;
+  context.setTransform(CLOCK_TEXTURE_SCALE, 0, 0, CLOCK_TEXTURE_SCALE, 0, 0);
   const now = new Date();
   const hours = now.getHours();
   const minutes = now.getMinutes();
@@ -1033,17 +860,18 @@ function drawClockFace(context: CanvasRenderingContext2D, accent: string) {
   context.fill();
 }
 
-function ClockTower({ color = '#00f3ff', reducedMotion = false }: { color?: string, reducedMotion?: boolean }) {
+function ClockTower({ color = '#00f3ff', reducedMotion = false, isFocused = false, onSelect }: { color?: string, reducedMotion?: boolean, isFocused?: boolean, onSelect?: () => void }) {
+  const [hovered, setHovered] = useState(false);
   const invalidate = useThree((state) => state.invalidate);
   const beaconRef = useRef<THREE.Mesh>(null);
 
   const { canvas, texture } = useMemo(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = CLOCK_TEXTURE_SIZE;
-    canvas.height = CLOCK_TEXTURE_SIZE;
+    canvas.width = CLOCK_TEXTURE_SIZE * CLOCK_TEXTURE_SCALE;
+    canvas.height = CLOCK_TEXTURE_SIZE * CLOCK_TEXTURE_SCALE;
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 4;
+    texture.anisotropy = 8;
     return { canvas, texture };
   }, []);
 
@@ -1079,8 +907,13 @@ function ClockTower({ color = '#00f3ff', reducedMotion = false }: { color?: stri
     { position: [-faceOffset, housingY, 0], rotation: [0, -Math.PI / 2, 0] },
   ];
 
+  const highlight = hovered || isFocused;
   return (
-    <group>
+    <group
+      onClick={onSelect ? (event) => { event.stopPropagation(); onSelect(); } : undefined}
+      onPointerOver={onSelect ? (event) => { event.stopPropagation(); setHovered(true); document.body.style.cursor = 'pointer'; } : undefined}
+      onPointerOut={onSelect ? () => { setHovered(false); document.body.style.cursor = ''; } : undefined}
+    >
       {/* Plinth */}
       <mesh position={[0, 1, 0]}>
         <cylinderGeometry args={[4, 5, 2, 8]} />
@@ -1109,8 +942,8 @@ function ClockTower({ color = '#00f3ff', reducedMotion = false }: { color?: stri
       {/* Clock housing */}
       <mesh position={[0, housingY, 0]}>
         <boxGeometry args={[housingSize, housingSize, housingSize]} />
-        <meshStandardMaterial color="#07070d" metalness={0.9} roughness={0.2} />
-        <ThinEdges color={color} opacity={0.9} transparent />
+        <meshStandardMaterial color="#07070d" emissive={color} emissiveIntensity={highlight ? 0.06 : 0} metalness={0.9} roughness={0.2} />
+        <ThinEdges color={highlight ? '#ffffff' : color} opacity={0.9} transparent />
       </mesh>
       {faces.map((face, i) => (
         <mesh key={i} position={face.position} rotation={face.rotation}>
@@ -1142,7 +975,7 @@ function ClockTower({ color = '#00f3ff', reducedMotion = false }: { color?: stri
 // UNIFIED SCENE CONTROLLER
 // ==========================================
 
-function SceneController({ projects, experiences, skills, education, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange, tourExperienceIndex, quality, reducedMotion, skyline, profileName, courierPaused = false, courierSkip = 0, onCourierEvent }: any) {
+function SceneController({ projects, experiences, skills, education, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange, focusedExperienceIndex, onFocusExperience, clockFocused = false, onFocusClock, quality, reducedMotion, skyline, profileName, courierPaused = false, courierSkip = 0, onCourierEvent }: any) {
   const controlsRef = useRef<CameraControls>(null);
   const lite = quality !== 'high';
 
@@ -1153,6 +986,8 @@ function SceneController({ projects, experiences, skills, education, selectedPro
 
   // Courier robot: which landmark it is parked at (lights it up), forwarded to the page.
   const [courierParkedId, setCourierParkedId] = useState<string | null>(null);
+  // The camera only follows explicit selections; the courier lights up the landmark it scans but never moves the view.
+  const focusedProjectId = selectedProjectId;
   const courierEventRef = useRef(onCourierEvent);
   useEffect(() => { courierEventRef.current = onCourierEvent; }, [onCourierEvent]);
   const handleCourierEvent = useCallback((event: CourierEvent) => {
@@ -1226,11 +1061,11 @@ function SceneController({ projects, experiences, skills, education, selectedPro
         plantPositions.set(normalizeTechnology(sub.skill.name), sub.position);
       }
     }
-    for (const company of companyPositions) obstacles.push({ x: company.x, z: company.z, r: 3 });
+    for (const company of companyPositions) obstacles.push({ x: company.x, z: company.z, r: COMPANY_FOOTPRINT });
     const educationCount = education?.length || 0;
     for (let i = 0; i < educationCount; i++) {
       const angle = educationAngle(i, educationCount);
-      obstacles.push({ x: Math.sin(angle) * EDUCATION_RADIUS, z: Math.cos(angle) * EDUCATION_RADIUS, r: 3 });
+      obstacles.push({ x: Math.sin(angle) * EDUCATION_RADIUS, z: Math.cos(angle) * EDUCATION_RADIUS, r: CAMPUS_FOOTPRINT });
     }
 
     const campusAngle = educationCount > 0 ? educationAngle(0, educationCount) : Math.PI / 4;
@@ -1431,13 +1266,16 @@ function SceneController({ projects, experiences, skills, education, selectedPro
     return [];
   }, [powerGrid, projectPositions, projects, relatedProjectIds, selectedProjectId, selectedSkillId]);
 
-  // Handle free camera focusing on projects or skills when clicked
+  // Focus the camera on manually selected city elements.
   useEffect(() => {
     if (controlsRef.current) {
-      if (selectedProjectId && landmarkLayout[selectedProjectId]) {
+      if (clockFocused) {
+        // Face-on to the clock housing (y 13.3), slightly to the side so the tower reads as 3D.
+        controlsRef.current.setLookAt(5.5, 14, 15.5, 0, 13, 0, !reducedMotion);
+      } else if (focusedProjectId && landmarkLayout[focusedProjectId]) {
         // Frame the landmark from the side its front faces, slightly off-axis.
-        const placement = landmarkLayout[selectedProjectId];
-        const spec = landmarkSpecs[selectedProjectId];
+        const placement = landmarkLayout[focusedProjectId];
+        const spec = landmarkSpecs[focusedProjectId];
         const top = landmarkTop(spec);
         // A bridge's span runs along its facing axis, so look at it side-on.
         const viewY = placement.rotationY + (spec.archetype === 'bridge' ? Math.PI / 2 : 0);
@@ -1476,14 +1314,14 @@ function SceneController({ projects, experiences, skills, education, selectedPro
           const [x, y, z] = foundPos;
           controlsRef.current.setLookAt(x - 10, 12, z + 15, x, 4, z, !reducedMotion);
         }
-      } else if (tourExperienceIndex !== null && companyPositions[tourExperienceIndex]) {
-        const company = companyPositions[tourExperienceIndex];
+      } else if (focusedExperienceIndex !== null && companyPositions[focusedExperienceIndex]) {
+        const company = companyPositions[focusedExperienceIndex];
         controlsRef.current.setLookAt(company.x - 9, 9, company.z + 12, company.x, 4, company.z, !reducedMotion);
       } else {
         controlsRef.current.setLookAt(0, 20, 45, 0, 0, 0, !reducedMotion);
       }
     }
-  }, [selectedProjectId, selectedSkillId, selectedStationCategory, landmarkLayout, landmarkSpecs, powerGrid, tourExperienceIndex, companyPositions, reducedMotion]);
+  }, [clockFocused, focusedProjectId, selectedSkillId, selectedStationCategory, landmarkLayout, landmarkSpecs, powerGrid, focusedExperienceIndex, companyPositions, reducedMotion]);
 
   // Sync state to UI
   useEffect(() => {
@@ -1515,6 +1353,8 @@ function SceneController({ projects, experiences, skills, education, selectedPro
         }
         setCurrentIndex(-1);
         stateRef.current.isMoving = true;
+        // Quiet run sound lasting as long as the hop to the next station (one slot at 0.5 rad/s).
+        citySound.playTrainRun(((Math.PI * 2) / experiences.length) / 0.5);
       }
     } else {
       const moveSpeed = 0.5;
@@ -1541,7 +1381,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
       
       <CityGrid buildings={skylineBuildings} reducedMotion={reducedMotion} />
       <GroundGrid />
-      <ClockTower color={activeColor} reducedMotion={reducedMotion} />
+      <ClockTower color={activeColor} reducedMotion={reducedMotion} isFocused={clockFocused} onSelect={onFocusClock} />
 
       {billboards.map((billboard) => (
         <HoloBillboard key={billboard.week} text={billboard.text} color={billboard.color} position={billboard.position} rotationY={billboard.rotationY} seed={billboard.seed} reducedMotion={reducedMotion} />
@@ -1571,7 +1411,7 @@ function SceneController({ projects, experiences, skills, education, selectedPro
             onSelect={selectProject}
             reducedMotion={reducedMotion}
             lite={lite}
-            Hud={ProjectHUD}
+            Hud={ProjectLabel}
           />
         );
       })}
@@ -1602,12 +1442,14 @@ function SceneController({ projects, experiences, skills, education, selectedPro
         const rotationY = cPos.angle + Math.PI; // Face the center
         return (
           <CompanyBuilding
-            key={cPos.exp.id}
+            key={cPos.exp.id ?? i}
             position={[cPos.x, 0, cPos.z]}
             rotation={[0, rotationY, 0]}
             themeColor={COLORS[i % COLORS.length]}
-            isCurrent={currentIndex === i}
-            name={cPos.exp.organization}
+            isCurrent={currentIndex === i || focusedExperienceIndex === i}
+            exp={cPos.exp}
+            reducedMotion={reducedMotion}
+            onSelect={() => onFocusExperience(i)}
           />
         );
       })}
@@ -1619,13 +1461,12 @@ function SceneController({ projects, experiences, skills, education, selectedPro
         const z = Math.cos(angle) * EDUCATION_RADIUS;
         const rotationY = angle + Math.PI;
         return (
-          <EducationBuilding 
-            key={edu.id || index} 
-            position={[x, 0, z]} 
-            rotation={[0, rotationY, 0]} 
-            color={edu.color || "#ff8c00"} 
-            name={edu.institution || "Institution"} 
-            type={edu.type || "SCHOOL"} 
+          <EducationBuilding
+            key={edu.id || index}
+            position={[x, 0, z]}
+            rotation={[0, rotationY, 0]}
+            edu={edu}
+            reducedMotion={reducedMotion}
           />
         );
       })}
@@ -1771,6 +1612,40 @@ function Spaceship() {
 // MAIN COMPONENT
 // ==========================================
 
+/** Side panel shown while the clock tower is focused: live local vs. home time. */
+function ClockPanel({ color }: { color: string }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const format = (timeZone?: string) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone }).format(now);
+  const day = (timeZone?: string) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone }).format(now);
+  const visitorZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  return (
+    <div className="absolute right-4 top-40 z-[110] hidden w-72 rounded-lg border bg-black/80 p-4 font-mono backdrop-blur-md lg:block" style={{ borderColor: `${color}55`, boxShadow: `0 0 25px ${color}22` }}>
+      <p className="mb-3 text-xs tracking-[0.16em]" style={{ color }}>CITY CLOCK TOWER</p>
+      <div className="space-y-3">
+        <div>
+          <p className="text-[11px] text-white/40">YOUR TIME · {visitorZone.replace(/_/g, ' ')}</p>
+          <p className="text-2xl font-bold text-white">{format()}</p>
+          <p className="text-xs text-white/50">{day()}</p>
+        </div>
+        <div className="border-t border-white/10 pt-3">
+          <p className="text-[11px] text-white/40">HOME BASE · COLOMBO, SRI LANKA</p>
+          <p className="text-2xl font-bold" style={{ color }}>{format(HOME_TIME_ZONE)}</p>
+          <p className="text-xs text-white/50">{day(HOME_TIME_ZONE)}</p>
+        </div>
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-gray-400">The tower sits at the heart of the city. Its neon follows the career train&apos;s current stop.</p>
+    </div>
+  );
+}
+
+const WEBGL_RESTORE_WAIT_MS = 1500;
+const MAX_WEBGL_RECOVERIES = 3;
+
 export default function UnifiedCity({
   projects = [],
   experiences = [],
@@ -1779,7 +1654,6 @@ export default function UnifiedCity({
   isActive = true,
   quality = 'high',
   reducedMotion = false,
-  initialExperienceMode = 'free',
   skyline = null,
   profileName,
   courierPaused = false,
@@ -1793,7 +1667,6 @@ export default function UnifiedCity({
   isActive?: boolean,
   quality?: 'low' | 'high',
   reducedMotion?: boolean,
-  initialExperienceMode?: 'tour' | 'free',
   skyline?: ContributionSkyline | null,
   profileName?: string,
   courierPaused?: boolean,
@@ -1805,71 +1678,127 @@ export default function UnifiedCity({
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
   const [selectedStationCategory, setSelectedStationCategory] = useState<string | null>(null);
-  const [tourExperienceIndex, setTourExperienceIndex] = useState<number | null>(null);
-  const [experienceMode, setExperienceMode] = useState<'tour' | 'free'>(initialExperienceMode);
-  const [tourStep, setTourStep] = useState(0);
-  const [tourPaused, setTourPaused] = useState(false);
+  const [focusedExperienceIndex, setFocusedExperienceIndex] = useState<number | null>(null);
+  const [clockFocused, setClockFocused] = useState(false);
   // Adaptive resolution: drop to 1x pixel ratio when the frame rate cannot keep up.
   const [lowDpr, setLowDpr] = useState(false);
+  // The browser can drop the city's WebGL context (seen on integrated GPUs while the scene and its text
+  // atlases are first built). A lost canvas paints white, so if the browser doesn't restore it on its own,
+  // remount the Canvas to get a fresh context, and give up with a message after a few tries.
+  const [canvasAttempt, setCanvasAttempt] = useState(0);
+  const [webglFailed, setWebglFailed] = useState(false);
+  const canvasAttemptRef = useRef(0);
+  const recoveryTimerRef = useRef<number | undefined>(undefined);
+  const unmountedRef = useRef(false);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      window.clearTimeout(recoveryTimerRef.current);
+    };
+  }, []);
+  const handleCanvasCreated = useCallback(({ gl }: { gl: THREE.WebGLRenderer }) => {
+    const canvas = gl.domElement;
+    const attempt = canvasAttemptRef.current;
+    canvas.addEventListener('webglcontextlost', () => {
+      // Ignore losses from a canvas being torn down (R3F force-loses the context on unmount).
+      if (unmountedRef.current || attempt !== canvasAttemptRef.current) return;
+      window.clearTimeout(recoveryTimerRef.current);
+      recoveryTimerRef.current = window.setTimeout(() => {
+        if (unmountedRef.current || attempt !== canvasAttemptRef.current) return;
+        if (attempt >= MAX_WEBGL_RECOVERIES) {
+          setWebglFailed(true);
+          return;
+        }
+        canvasAttemptRef.current = attempt + 1;
+        setCanvasAttempt(attempt + 1);
+      }, WEBGL_RESTORE_WAIT_MS);
+    });
+    canvas.addEventListener('webglcontextrestored', () => window.clearTimeout(recoveryTimerRef.current));
+  }, []);
+  const retryWebgl = useCallback(() => {
+    canvasAttemptRef.current = 0;
+    setCanvasAttempt(0);
+    setWebglFailed(false);
+  }, []);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState('');
+
+  // Sound: synthesized ambience + effects, off until the visitor turns it on (remembered per browser).
+  const [soundOn, setSoundOn] = useState(false);
+  useEffect(() => citySound.subscribe(setSoundOn), []);
+  useEffect(() => { citySound.setActive(isActive); }, [isActive]);
+  useEffect(() => {
+    citySound.setClockTicking(clockFocused);
+    return () => citySound.setClockTicking(false);
+  }, [clockFocused]);
+  useEffect(() => {
+    // Browsers need a gesture before audio can start, so a saved "on" resumes on the first interaction.
+    if (!citySound.storedPreference() || citySound.isEnabled) return;
+    const resume = () => { void citySound.enable(); };
+    window.addEventListener('pointerdown', resume, { once: true });
+    window.addEventListener('keydown', resume, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', resume);
+      window.removeEventListener('keydown', resume);
+    };
+  }, []);
 
   const handleActiveChange = useCallback((exp: any | null, color: string) => {
     setActiveExp(exp);
     setActiveColor(color);
+    if (exp) citySound.play('arrive');
   }, []);
 
+  const handleCourierEvent = useCallback((event: CourierEvent) => {
+    if (event.phase === 'arrived') citySound.play('scan');
+    onCourierEvent?.(event);
+  }, [onCourierEvent]);
+
   const handleSelectProject = (project: any | null) => {
-    setExperienceMode('free');
-    setTourExperienceIndex(null);
+    setClockFocused(false);
+    setFocusedExperienceIndex(null);
     setSelectedProjectId(project?.id || null);
-    if (project) { setSelectedSkillId(null); setSelectedStationCategory(null); }
+    if (project) { setSelectedSkillId(null); setSelectedStationCategory(null); citySound.play('select'); }
   };
 
   const handleSelectSkill = (skill: any | null) => {
-    setExperienceMode('free');
-    setTourExperienceIndex(null);
+    setClockFocused(false);
+    setFocusedExperienceIndex(null);
     setSelectedSkillId(skill?.id || null);
-    if (skill) { setSelectedProjectId(null); setSelectedStationCategory(null); }
+    if (skill) { setSelectedProjectId(null); setSelectedStationCategory(null); citySound.play('select'); }
   };
 
   const handleSelectStation = (category: string | null) => {
-    setExperienceMode('free');
-    setTourExperienceIndex(null);
+    setClockFocused(false);
+    setFocusedExperienceIndex(null);
     setSelectedStationCategory(category);
-    if (category) { setSelectedProjectId(null); setSelectedSkillId(null); }
+    if (category) { setSelectedProjectId(null); setSelectedSkillId(null); citySound.play('select'); }
   };
 
   const clearFocus = useCallback(() => {
     setSelectedProjectId(null);
     setSelectedSkillId(null);
     setSelectedStationCategory(null);
-    setTourExperienceIndex(null);
+    setFocusedExperienceIndex(null);
+    setClockFocused(false);
   }, []);
 
-  const applyTourStep = useCallback((step: number) => {
-    const nextStep = Math.max(0, Math.min(step, TOUR_STEPS.length - 1));
+  const focusClock = useCallback(() => {
     clearFocus();
-    setTourStep(nextStep);
+    setClockFocused(true);
+    citySound.play('clock');
+  }, [clearFocus]);
 
-    if (nextStep === 1 && projects[0]) {
-      setSelectedProjectId(projects[0].id);
-    } else if (nextStep === 2 && experiences.length > 0) {
-      setTourExperienceIndex(0);
-    } else if (nextStep === 3 && skills[0]) {
-      setSelectedSkillId(skills[0].id);
-    }
-  }, [clearFocus, experiences.length, projects, skills]);
-
-  const startTour = useCallback(() => {
-    applyTourStep(0);
-    setTourPaused(false);
-    setExperienceMode('tour');
-  }, [applyTourStep]);
-
-  const enterFreeExplore = useCallback(() => {
+  const focusExperience = useCallback((index: number) => {
     clearFocus();
-    setExperienceMode('free');
+    setFocusedExperienceIndex(index);
+    citySound.play('focus');
+  }, [clearFocus]);
+
+  const returnToOverview = useCallback(() => {
+    clearFocus();
+    citySound.play('focus');
   }, [clearFocus]);
 
   const scrollToSection = useCallback((id: string) => {
@@ -1896,12 +1825,6 @@ export default function UnifiedCity({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  useEffect(() => {
-    if (experienceMode !== 'tour' || tourPaused || reducedMotion || tourStep >= TOUR_STEPS.length - 1) return;
-    const timer = window.setTimeout(() => applyTourStep(tourStep + 1), 6500);
-    return () => window.clearTimeout(timer);
-  }, [applyTourStep, experienceMode, reducedMotion, tourPaused, tourStep]);
-
   const selectedSkill = skills.find((skill: any) => skill.id === selectedSkillId);
   const relatedProjects = useMemo(() => {
     if (!selectedSkill) return [];
@@ -1916,12 +1839,12 @@ export default function UnifiedCity({
   };
 
   const commands = [
-    { label: 'Start guided mission', meta: 'tour', icon: <Radio size={16} />, action: startTour },
-    { label: 'Return to city overview', meta: 'overview map', icon: <MapIcon size={16} />, action: enterFreeExplore },
+    { label: 'Return to city overview', meta: 'overview map', icon: <MapIcon size={16} />, action: returnToOverview },
     { label: 'Inspect project core', meta: 'projects', icon: <Cpu size={16} />, action: () => handleSelectProject(projects[0] || null) },
-    { label: 'Follow career transit', meta: 'experience timeline', icon: <Briefcase size={16} />, action: () => { clearFocus(); setTourExperienceIndex(0); setExperienceMode('free'); } },
+    { label: 'Follow career transit', meta: 'experience timeline', icon: <Briefcase size={16} />, action: () => focusExperience(0) },
+    { label: 'Focus the clock tower', meta: 'clock time landmark', icon: <Clock size={16} />, action: focusClock },
     { label: 'Open skill power grid', meta: 'skills technologies', icon: <Zap size={16} />, action: () => handleSelectSkill(skills[0] || null) },
-    { label: 'Open communication channel', meta: 'contact message', icon: <MessageSquare size={16} />, action: () => { setExperienceMode('free'); scrollToSection('ping'); } },
+    { label: 'Open communication channel', meta: 'contact message', icon: <MessageSquare size={16} />, action: () => scrollToSection('ping') },
     ...projects.map((project: any) => ({
       label: `Project: ${project.title}`,
       meta: `project ${project.techStack?.join(' ') || ''}`,
@@ -1944,30 +1867,43 @@ export default function UnifiedCity({
   return (
     <div className="relative h-full min-h-[600px] w-full overflow-hidden bg-[#020205]">
       <nav aria-label="Cyber city districts" className="absolute left-1/2 top-4 z-[120] hidden -translate-x-1/2 items-center gap-1 rounded-lg border border-white/10 bg-black/70 p-1.5 font-mono text-sm shadow-xl backdrop-blur-md md:flex">
-        <button onClick={enterFreeExplore} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-white/10 hover:text-white">
+        <button onClick={returnToOverview} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-white/10 hover:text-white">
           <MapIcon size={15} /> MAP
         </button>
         <button onClick={() => handleSelectProject(projects[0] || null)} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-neon-cyan/10 hover:text-neon-cyan">
           <Cpu size={15} /> CORE
         </button>
-        <button onClick={() => { clearFocus(); setTourExperienceIndex(0); setExperienceMode('free'); }} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-pink-500/10 hover:text-pink-400">
+        <button onClick={() => focusExperience(0)} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-pink-500/10 hover:text-pink-400">
           <Briefcase size={15} /> CAREER
         </button>
         <button onClick={() => handleSelectSkill(skills[0] || null)} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-emerald-500/10 hover:text-emerald-400">
           <Zap size={15} /> GRID
+        </button>
+        <button onClick={focusClock} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-sky-500/10 hover:text-sky-300">
+          <Clock size={15} /> CLOCK
         </button>
         <button onClick={() => scrollToSection('ping')} className="flex items-center gap-2 rounded-md px-3 py-2 text-white/70 transition hover:bg-amber-500/10 hover:text-amber-300">
           <MessageSquare size={15} /> PING
         </button>
       </nav>
 
-      <button
-        onClick={() => setCommandOpen(true)}
-        className="absolute right-4 top-4 z-[130] flex items-center gap-2 rounded-lg border border-white/10 bg-black/70 px-3 py-2 font-mono text-sm text-white/70 backdrop-blur-md transition hover:border-neon-cyan/40 hover:text-neon-cyan"
-        aria-label="Open command navigation"
-      >
-        <Search size={15} /> <span className="hidden sm:inline">COMMAND</span> <kbd className="rounded border border-white/15 px-1.5 py-0.5 text-xs">/</kbd>
-      </button>
+      <div className="absolute right-4 top-4 z-[130] flex items-center gap-2">
+        <button
+          onClick={() => { void citySound.toggle(); }}
+          className={`flex items-center gap-2 rounded-lg border bg-black/70 px-3 py-2 font-mono text-sm backdrop-blur-md transition ${soundOn ? 'border-neon-cyan/50 text-neon-cyan' : 'border-white/10 text-white/70 hover:border-neon-cyan/40 hover:text-neon-cyan'}`}
+          aria-label={soundOn ? 'Mute city sound' : 'Turn on city sound'}
+          aria-pressed={soundOn}
+        >
+          {soundOn ? <Volume2 size={15} /> : <VolumeX size={15} />} <span className="hidden sm:inline">{soundOn ? 'SOUND ON' : 'SOUND'}</span>
+        </button>
+        <button
+          onClick={() => setCommandOpen(true)}
+          className="flex items-center gap-2 rounded-lg border border-white/10 bg-black/70 px-3 py-2 font-mono text-sm text-white/70 backdrop-blur-md transition hover:border-neon-cyan/40 hover:text-neon-cyan"
+          aria-label="Open command navigation"
+        >
+          <Search size={15} /> <span className="hidden sm:inline">COMMAND</span> <kbd className="rounded border border-white/15 px-1.5 py-0.5 text-xs">/</kbd>
+        </button>
+      </div>
 
       {commandOpen && (
         <div className="absolute inset-0 z-[500] flex items-start justify-center bg-black/70 p-4 pt-[12vh] backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="City command navigation">
@@ -2004,45 +1940,6 @@ export default function UnifiedCity({
         </div>
       )}
 
-      {experienceMode === 'tour' && (
-        <div className="absolute bottom-5 left-1/2 z-[180] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 rounded-xl border border-neon-cyan/30 bg-black/85 p-4 shadow-[0_0_40px_rgba(0,243,255,0.12)] backdrop-blur-md md:p-5">
-          <div className="mb-3 flex items-start justify-between gap-4">
-            <div>
-              <p className="mb-1 font-mono text-xs tracking-[0.18em] text-neon-cyan">{TOUR_STEPS[tourStep].eyebrow}</p>
-              <h3 className="text-lg font-bold text-white md:text-xl">{TOUR_STEPS[tourStep].title}</h3>
-              <p className="mt-1 text-sm leading-relaxed text-gray-300">{TOUR_STEPS[tourStep].description}</p>
-            </div>
-            <button onClick={enterFreeExplore} className="rounded p-2 text-white/50 hover:bg-white/10 hover:text-white" aria-label="Exit guided tour"><X size={18} /></button>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="flex flex-1 gap-1" aria-label={`Tour step ${tourStep + 1} of ${TOUR_STEPS.length}`}>
-              {TOUR_STEPS.map((step, index) => (
-                <button
-                  key={step.eyebrow}
-                  onClick={() => applyTourStep(index)}
-                  className={`h-1.5 flex-1 rounded-full transition ${index <= tourStep ? 'bg-neon-cyan shadow-[0_0_8px_#00f3ff]' : 'bg-white/15'}`}
-                  aria-label={`Go to tour step ${index + 1}`}
-                />
-              ))}
-            </div>
-            {tourStep === TOUR_STEPS.length - 1 ? (
-              <button onClick={() => { setExperienceMode('free'); scrollToSection('ping'); }} className="rounded-md border border-neon-cyan/50 bg-neon-cyan/10 px-3 py-2 font-mono text-xs font-bold text-neon-cyan hover:bg-neon-cyan/20">
-                OPEN CHANNEL
-              </button>
-            ) : (
-              <>
-                <button onClick={() => setTourPaused((paused) => !paused)} className="rounded-md border border-white/10 p-2 text-white/70 hover:bg-white/10 hover:text-white" aria-label={tourPaused ? 'Resume guided tour' : 'Pause guided tour'}>
-                  {tourPaused ? <Play size={16} /> : <Pause size={16} />}
-                </button>
-                <button onClick={() => applyTourStep(tourStep + 1)} className="rounded-md border border-white/10 p-2 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Next guided tour step">
-                  <SkipForward size={16} />
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-      
       {/* 2D HUD Overlay for Experience (Left) */}
       <div className="pointer-events-none absolute left-0 top-0 z-10 hidden h-full w-[340px] flex-col justify-between p-6 lg:flex">
         <div>
@@ -2089,6 +1986,8 @@ export default function UnifiedCity({
         <p className="text-gray-400">DRAG TO PAN · SCROLL TO ZOOM</p>
       </div>
 
+      {clockFocused && <ClockPanel color={activeColor} />}
+
       {selectedSkill && (
         <div className="absolute right-4 top-40 z-[110] hidden w-72 rounded-lg border border-neon-emerald/30 bg-black/80 p-4 font-mono shadow-[0_0_25px_rgba(0,255,157,0.12)] backdrop-blur-md lg:block">
           <p className="mb-1 text-xs tracking-[0.16em] text-neon-emerald">POWER ROUTE ACTIVE</p>
@@ -2111,20 +2010,32 @@ export default function UnifiedCity({
       )}
 
       {/* Return Button Overlay */}
-      <div className={`absolute bottom-8 left-1/2 z-[200] -translate-x-1/2 transition-all duration-500 ${experienceMode !== 'tour' && (selectedProjectId || selectedSkillId || selectedStationCategory || tourExperienceIndex !== null) ? 'opacity-100 translate-y-0' : 'pointer-events-none translate-y-10 opacity-0'}`}>
+      <div className={`absolute bottom-8 left-1/2 z-[200] -translate-x-1/2 transition-all duration-500 ${selectedProjectId || selectedSkillId || selectedStationCategory || focusedExperienceIndex !== null || clockFocused ? 'opacity-100 translate-y-0' : 'pointer-events-none translate-y-10 opacity-0'}`}>
         <button
-          onClick={enterFreeExplore}
+          onClick={returnToOverview}
           className="flex items-center gap-2 bg-black/80 border border-neon-cyan text-neon-cyan px-6 py-3 rounded font-mono hover:bg-neon-cyan/20 hover:scale-105 transition-all shadow-[0_0_20px_rgba(0,243,255,0.2)]"
         >
           <ChevronLeft size={16} /> RETURN TO OVERVIEW
         </button>
       </div>
 
+      {webglFailed && (
+        <div className="absolute inset-0 z-[150] flex flex-col items-center justify-center gap-4 bg-[#020205] p-6 text-center font-mono text-sm text-white/70">
+          <p>The 3D city lost its graphics context and could not recover on this device.</p>
+          <button onClick={retryWebgl} className="rounded border border-neon-cyan/50 bg-neon-cyan/10 px-4 py-2 text-neon-cyan transition hover:bg-neon-cyan/20">
+            RETRY
+          </button>
+        </div>
+      )}
+
       <Canvas
+        key={canvasAttempt}
+        onCreated={handleCanvasCreated}
         camera={{ position: [0, 20, 45], fov: 50 }}
-        dpr={quality === 'high' && !lowDpr ? [1, 1.5] : 1}
+        // Render at up to 2x on sharp screens; step down only when the frame rate cannot keep up.
+        dpr={quality === 'high' ? (lowDpr ? [1, 1.25] : [1, 2]) : [1, 1.25]}
         frameloop={!isActive ? 'never' : reducedMotion ? 'demand' : 'always'}
-        gl={{ antialias: quality === 'high', powerPreference: 'high-performance' }}
+        gl={{ antialias: true, powerPreference: 'high-performance' }}
       >
         <color attach="background" args={['#020205']} />
         <PerformanceMonitor onDecline={() => setLowDpr(true)} onIncline={() => setLowDpr(false)} flipflops={3} onFallback={() => setLowDpr(true)} />
@@ -2148,21 +2059,25 @@ export default function UnifiedCity({
           onSelectSkill={handleSelectSkill}
           selectedStationCategory={selectedStationCategory}
           onSelectStation={handleSelectStation}
-          tourExperienceIndex={tourExperienceIndex}
+          focusedExperienceIndex={focusedExperienceIndex}
+          onFocusExperience={focusExperience}
+          clockFocused={clockFocused}
+          onFocusClock={focusClock}
           quality={quality}
           reducedMotion={reducedMotion}
           skyline={skyline}
           profileName={profileName}
           courierPaused={courierPaused}
           courierSkip={courierSkip}
-          onCourierEvent={onCourierEvent}
+          onCourierEvent={handleCourierEvent}
         />
 
         {quality === 'high' && (
-          <EffectComposer>
-            <Bloom luminanceThreshold={0.2} luminanceSmoothing={0.9} mipmapBlur intensity={1.35} />
-            <Noise opacity={0.025} />
-            <Vignette eskil={false} offset={0.1} darkness={1.2} />
+          // Explicit MSAA keeps edges and thin neon lines smooth through the post-processing pass.
+          <EffectComposer multisampling={4}>
+            {/* Higher threshold so only neon blooms, not the whole scene; no film grain, for crisper detail. */}
+            <Bloom luminanceThreshold={0.3} luminanceSmoothing={0.6} mipmapBlur intensity={1.1} />
+            <Vignette eskil={false} offset={0.15} darkness={0.9} />
           </EffectComposer>
         )}
       </Canvas>
