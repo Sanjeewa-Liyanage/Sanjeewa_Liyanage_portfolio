@@ -47,13 +47,16 @@ const POWER_YARD_RADIUS = 7;
 const POWER_YARD_FOOTPRINT = 8.2;
 
 /**
- * Control points of the open career railway (x, z). The line starts at a south-west terminus,
- * runs up the west side of the city, passes north of the clock tower and ends at an east terminus,
- * threading between the skill plants and campuses. Two ends, no loop.
+ * Control points of the closed career railway loop (x, z). From the first company's station it runs
+ * up the west side of the city, passes north of the clock tower to the east, then returns along the
+ * south between the clock tower and the university, back to where it started.
  */
 const CAREER_LINE_WAYPOINTS: [number, number][] = [
-  [-14, 48], [-24, 32], [-32, 16], [-32, 2], [-20, -6], [-8, -12], [6, -18], [17, -22], [26, -12], [34, -2], [48, -2],
+  [-24, 32], [-32, 16], [-32, 2], [-20, -6], [-8, -12], [6, -18], [17, -22], [26, -12], [34, -2], [48, -2],
+  [52, 9], [44, 20], [30, 25], [14, 26], [0, 28], [-12, 34],
 ];
+/** Wraps a progress value around the closed loop into [0, 1). */
+const wrapProgress = (progress: number) => ((progress % 1) + 1) % 1;
 /**
  * Hand-picked company lots along the line, at least ~34 units apart, each clear of the skill
  * plants, campuses and clock tower. x/z is the building; stopX/stopZ its station on the line.
@@ -635,32 +638,13 @@ function CareerRailway({ route, stops, stopProgresses }: { route: THREE.CatmullR
     [route],
   );
   const rails = useMemo(() => [-0.7, 0.7].map((offset) => routeSidePoints(route, offset)), [route]);
-  // Buffer stops at both ends make it obvious the line terminates rather than loops.
-  const termini = useMemo(() => [0, 1].map((progress) => {
-    const point = route.getPointAt(progress);
-    const tangent = route.getTangentAt(progress);
-    return { x: point.x, z: point.z, rotationY: Math.atan2(tangent.x, tangent.z) };
-  }), [route]);
 
   return (
     <group>
-      {/* One open, winding route through town — it never closes into a ring. */}
+      {/* One closed loop through town, calling at every company. */}
       <Line points={centerLine} color="#070912" lineWidth={10} />
       {rails.map((points, index) => (
         <Line key={index} points={points} color="#00f3ff" lineWidth={1.6} transparent opacity={0.78} />
-      ))}
-      {termini.map((end, index) => (
-        <group key={`terminus-${index}`} position={[end.x, 0, end.z]} rotation={[0, end.rotationY, 0]}>
-          <mesh position={[0, 0.55, 0]}>
-            <boxGeometry args={[2.2, 1.1, 0.5]} />
-            <meshStandardMaterial color="#0b0d16" emissive="#ff0055" emissiveIntensity={0.35} metalness={0.8} roughness={0.3} />
-            <ThinEdges color="#ff0055" opacity={0.9} transparent />
-          </mesh>
-          <mesh position={[0, 1.35, 0]}>
-            <sphereGeometry args={[0.2, 12, 12]} />
-            <meshBasicMaterial color="#ff0055" toneMapped={false} />
-          </mesh>
-        </group>
       ))}
 
       {/* Each company has a stop beside the through-road and a short access path. */}
@@ -721,11 +705,11 @@ function CyberTrain({ route, progressRef, directionRef, activeColor }: {
   const position = useMemo(() => new THREE.Vector3(), []);
   const tangent = useMemo(() => new THREE.Vector3(), []);
 
-  // Every carriage samples the same open curve, trailing behind in the current travel direction.
+  // Every carriage samples the same loop, trailing behind in the travel direction.
   useFrame(() => {
     if (trainRef.current) {
       trainRef.current.children.forEach((car, index) => {
-        const progress = THREE.MathUtils.clamp(progressRef.current - directionRef.current * (index * carSpacing) / routeLength, 0, 1);
+        const progress = wrapProgress(progressRef.current - directionRef.current * (index * carSpacing) / routeLength);
         route.getPointAt(progress, position);
         route.getTangentAt(progress, tangent).multiplyScalar(directionRef.current);
         car.position.set(position.x, 0.22, position.z);
@@ -1219,10 +1203,10 @@ function SceneController({ projects, experiences, skills, education, volunteer =
   const activeColor = COLORS[activeColorIndex];
 
   // One open, wave-shaped line crossing the whole city from the south-west to the east.
-  // It never closes into a loop.
+  // It closes into a loop, so the train keeps going round.
   const careerLine = useMemo(() => new THREE.CatmullRomCurve3(
     CAREER_LINE_WAYPOINTS.map(([x, z]) => new THREE.Vector3(x, 0.08, z)),
-    false,
+    true,
     'centripetal',
     0.5,
   ), []);
@@ -1318,7 +1302,7 @@ function SceneController({ projects, experiences, skills, education, volunteer =
 
     const placed: CompanyTownStop[] = [];
     experiences.forEach((exp: any, i: number) => {
-      const progress = 0.06 + (0.88 * i) / (count - 1);
+      const progress = (i + 0.5) / count;
       const point = careerLine.getPointAt(progress);
       const tangent = careerLine.getTangentAt(progress);
       let best: { x: number, z: number, clearance: number } | null = null;
@@ -1805,32 +1789,29 @@ function SceneController({ projects, experiences, skills, education, volunteer =
           return;
         }
 
-        let nextIndex = state.targetIndex + state.direction;
-        if (nextIndex >= experiences.length || nextIndex < 0) {
-          state.direction *= -1;
-          nextIndex = state.targetIndex + state.direction;
-        }
+        // The line is a loop: always run forward to the next company, wrapping from the last to the first.
+        const nextIndex = (state.targetIndex + 1) % experiences.length;
         const targetProgress = careerRoute.stopProgresses[nextIndex] ?? state.currentProgress;
-        trainDirectionRef.current = Math.sign(targetProgress - state.currentProgress) || state.direction;
+        trainDirectionRef.current = 1;
         state.targetIndex = nextIndex;
         setCurrentIndex(-1);
         state.isMoving = true;
-        const distance = Math.abs(targetProgress - state.currentProgress) * careerRoute.route.getLength();
+        const distance = wrapProgress(targetProgress - state.currentProgress) * careerRoute.route.getLength();
         citySound.playTrainRun(Math.max(0.8, distance / 4.5));
       }
     } else {
       const targetProgress = careerRoute.stopProgresses[state.targetIndex] ?? state.currentProgress;
       const progressStep = (4.5 * delta) / Math.max(1, careerRoute.route.getLength());
-      const remaining = targetProgress - state.currentProgress;
+      const remaining = wrapProgress(targetProgress - state.currentProgress);
 
-      if (Math.abs(remaining) <= progressStep) {
+      if (remaining <= progressStep) {
         state.currentProgress = targetProgress;
         trainProgressRef.current = targetProgress;
         setCurrentIndex(state.targetIndex);
         state.isMoving = false;
         state.waitTimer = 8;
       } else {
-        state.currentProgress += Math.sign(remaining) * progressStep;
+        state.currentProgress = wrapProgress(state.currentProgress + progressStep);
         trainProgressRef.current = state.currentProgress;
       }
     }
