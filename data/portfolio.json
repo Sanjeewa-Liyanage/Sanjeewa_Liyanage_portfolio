@@ -261,6 +261,35 @@
   ],
   "projects": [
     {
+      "id": "p1796585881280",
+      "title": "SanCore Systems Official Web",
+      "description": "Sancore Web is a modern web application built primarily with TypeScript and Next.js. It uses reusable components, responsive styling, and organized frontend utilities to deliver a polished and maintainable digital experience.",
+      "architecture": "The project uses the Next.js App Router for page structure and route management, with reusable UI components stored separately for modular development. Shared logic is organized in utility directories, while static assets and application configuration support a clean, scalable architecture.",
+      "techStack": [
+        "TypeScript",
+        "Next.js",
+        "React",
+        "CSS",
+        "JavaScript",
+        "PostCSS",
+        "pnpm",
+        "Node.js",
+        "App Router",
+        "shadcn/ui"
+      ],
+      "githubUrl": "",
+      "method": "GET",
+      "endpoint": "/api/v1/SanCore Systems",
+      "status": "completed",
+      "type": "project",
+      "demoUrl": "sancoresystems.com",
+      "landmark": {
+        "archetype": "tower",
+        "district": "plaza",
+        "emblem": "globe"
+      }
+    },
+    {
       "id": "p1796483721082",
       "title": "Sancore Pos",
       "description": "SanCore POS is a web-based point-of-sale and business management system for sales, purchasing, payments, inventory, pricing, customers, and suppliers. It supports multiple locations and registers with role-based access, cashier sessions, audit trails, returns, and FIFO inventory valuation.",
