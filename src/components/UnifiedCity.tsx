@@ -16,6 +16,7 @@ import { CAMPUS_FOOTPRINT, COMPANY_FOOTPRINT, CompanyBuilding, EducationBuilding
 import type { ExperienceEntry } from './city/Institutions';
 import type { CourierEvent, CourierStop } from './city/Courier';
 import { CommunityHub, HUB_FOOTPRINT, HUB_TOP, hubKind } from './city/Community';
+import { SkyClouds, SnowGround, Snowfall, WinterDecorations } from './city/Winter';
 import type { CommunityHubKind, VolunteerEntry } from './city/Community';
 import {
   Briefcase,
@@ -329,7 +330,9 @@ const buildingFragmentShader = /* glsl */ `
     vec3 trim = mix(vec3(0.0, 0.55, 0.65), mix(vec3(0.05, 0.27, 0.16), vec3(0.22, 0.83, 0.33), vActivity), vKind);
 
     if (vObjNormal.y > 0.5) {
-      color += trim * 0.12;
+      // Snow-covered roof with soft drift variation.
+      float drift = hash21(floor(vScaled.xz * 2.5) + vSeed * 13.0);
+      color = vec3(0.26, 0.29, 0.35) * (0.85 + 0.25 * drift) + trim * 0.04;
     } else if (vObjNormal.y > -0.5) {
       float u = abs(vObjNormal.z) > 0.5 ? vScaled.x : vScaled.z;
       float v = vScaled.y + vHalfHeight;           // 0 at street level
@@ -358,9 +361,36 @@ const buildingFragmentShader = /* glsl */ `
       vec3 averaged = vec3(0.55, 0.5, 0.5) * facade * (0.08 + vActivity * 0.55) * 0.18;
       color += mix(averaged, sharp, detail);
 
-      // Neon trim line along the roof edge.
-      float rim = smoothstep(vHalfHeight * 2.0 - 0.18, vHalfHeight * 2.0 - 0.04, v);
-      color += trim * rim * (0.6 + 0.6 * vKind);
+      // Snow on the window ledges.
+      float ledge = step(0.22, f.x) * step(f.x, 0.78) * step(0.18, f.y) * step(f.y, 0.28) * step(1.0, v) * step(v, vHalfHeight * 2.0 - 0.6);
+      color = mix(color, vec3(0.2, 0.22, 0.27), ledge * detail * 0.85);
+
+      // Neon trim line along the roof edge, under a lip of snow.
+      float top = vHalfHeight * 2.0;
+      float rim = smoothstep(top - 0.18, top - 0.04, v);
+      color += trim * rim * (0.35 + 0.35 * vKind);
+      float snowLip = smoothstep(top - 0.12 - 0.08 * hash21(vec2(floor(u * 3.0), vSeed)), top - 0.04, v);
+      color = mix(color, vec3(0.28, 0.31, 0.37), snowLip);
+
+      // Christmas string lights draped just below the roof.
+      float spacing = 0.45;
+      float bulbIndex = floor(u / spacing);
+      float sag = sin(fract(u / 2.7) * 3.14159) * 0.25;
+      vec2 bulbOffset = vec2((fract(u / spacing) - 0.5) * spacing, v - (top - 0.4 - sag));
+      float bulb = smoothstep(0.1, 0.04, length(bulbOffset));
+      float wire = (1.0 - smoothstep(0.0, 0.012, abs(bulbOffset.y))) * 0.25;
+      float pick = mod(bulbIndex + floor(vSeed * 7.0), 4.0);
+      vec3 bulbColor = pick < 1.0 ? vec3(1.0, 0.12, 0.18)
+                     : pick < 2.0 ? vec3(0.1, 1.0, 0.35)
+                     : pick < 3.0 ? vec3(1.0, 0.78, 0.2)
+                     : vec3(0.3, 0.6, 1.0);
+      float twinkle = 0.55 + 0.45 * sin(uTime * 2.2 + bulbIndex * 1.9 + vSeed * 40.0);
+      float lightsOn = step(0.0, top - 2.5); // skip tiny huts
+      // Far away the bulbs merge into a soft festive glow band instead of shimmering.
+      float bulbDetail = clamp(1.4 - fwidth(u / spacing) * 1.5, 0.0, 1.0);
+      float band = 1.0 - smoothstep(0.08, 0.22, abs(bulbOffset.y));
+      vec3 farGlow = mix(vec3(1.0, 0.2, 0.25), vec3(0.2, 1.0, 0.4), step(0.5, fract(u / 1.8))) * band * 0.9;
+      color += mix(farGlow, bulbColor * bulb * twinkle * 1.6 + vec3(0.05) * wire, bulbDetail) * lightsOn;
     }
 
     gl_FragColor = vec4(color, 1.0);
@@ -1616,24 +1646,29 @@ function SceneController({ projects, experiences, skills, education, volunteer =
     );
   }, [projects, selectedSkillId, skills]);
 
+  const skylineAvoid = useMemo<Obstacle[]>(() => [
+    ...landmarkObstacles,
+    ...railwayObstacles,
+    ...companyPositions.map((company) => ({ x: company.x, z: company.z, r: COMPANY_FOOTPRINT })),
+    ...campusPlacements.map((campus) => ({ x: campus.x, z: campus.z, r: CAMPUS_FOOTPRINT })),
+    ...hubObstacles,
+    ...(powerGrid as any[]).flatMap((station) => [
+      { x: station.position[0], z: station.position[2], r: POWER_YARD_FOOTPRINT },
+      ...station.subStations.map((sub: any) => ({ x: sub.position[0], z: sub.position[2], r: 1.2 })),
+    ]),
+  ], [campusPlacements, companyPositions, hubObstacles, landmarkObstacles, powerGrid, railwayObstacles]);
+
   const skylineBuildings = useMemo(
-    () => buildSkyline(
-      skyline?.weeks ?? null,
-      [
-        ...landmarkObstacles,
-        ...railwayObstacles,
-        ...companyPositions.map((company) => ({ x: company.x, z: company.z, r: COMPANY_FOOTPRINT })),
-        ...campusPlacements.map((campus) => ({ x: campus.x, z: campus.z, r: CAMPUS_FOOTPRINT })),
-        ...hubObstacles,
-        ...(powerGrid as any[]).flatMap((station) => [
-          { x: station.position[0], z: station.position[2], r: POWER_YARD_FOOTPRINT },
-          ...station.subStations.map((sub: any) => ({ x: sub.position[0], z: sub.position[2], r: 1.2 })),
-        ]),
-      ],
-      financeClusters,
-    ),
-    [campusPlacements, companyPositions, financeClusters, hubObstacles, landmarkObstacles, powerGrid, railwayObstacles, skyline],
+    () => buildSkyline(skyline?.weeks ?? null, skylineAvoid, financeClusters),
+    [financeClusters, skyline, skylineAvoid],
   );
+
+  // Open ground for the Christmas tree and snowmen: clear of every footprint and skyline tower.
+  const winterObstacles = useMemo<Obstacle[]>(() => [
+    { x: 0, z: 0, r: 5.6 },
+    ...skylineAvoid,
+    ...skylineBuildings.map((b) => ({ x: b.x, z: b.z, r: Math.hypot(b.width, b.depth) / 2 })),
+  ], [skylineAvoid, skylineBuildings]);
 
   // Rooftop holograms sit on GitHub-ring towers in the half of the city facing the default camera.
   const billboards = useMemo(() => {
@@ -1824,7 +1859,9 @@ function SceneController({ projects, experiences, skills, education, volunteer =
       <directionalLight position={[20, 30, 10]} intensity={1.5} color="#ff0055" />
       
       <CityGrid buildings={skylineBuildings} reducedMotion={reducedMotion} />
+      <SnowGround />
       <GroundGrid />
+      <WinterDecorations obstacles={winterObstacles} reducedMotion={reducedMotion} />
       <ClockTower color={activeColor} reducedMotion={reducedMotion} isFocused={clockFocused} onSelect={onFocusClock} />
 
       {billboards.map((billboard) => (
@@ -2667,6 +2704,8 @@ export default function UnifiedCity({
         <Moon />
         <Saturn />
         {quality === 'high' && !reducedMotion && <Spaceship />}
+        <SkyClouds count={quality === 'high' ? 7 : 5} reducedMotion={reducedMotion} />
+        <Snowfall count={quality === 'high' ? 2600 : 1000} reducedMotion={reducedMotion} />
         
         <SceneController 
           projects={projects} 
