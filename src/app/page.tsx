@@ -1,12 +1,26 @@
+import AdminOverlay from "@/components/AdminOverlay";
 import CyberMetropolis from '@/components/CyberMetropolis';
 import ProfileCard from '@/components/ProfileCard';
 import ApiTester from '@/components/ApiTester';
 import { getContributionSkyline, githubUsernameFromUrl } from '@/lib/github';
-import { SITE_DESCRIPTION, SITE_URL } from '@/lib/site';
+import { getHomeSeo, SITE_NAME, SITE_URL } from '@/lib/site';
 import type { VolunteerEntry } from '@/components/city/Community';
 import data from '../../data/portfolio.json';
 
+export const revalidate = 300;
+
+export async function generateMetadata(): Promise<import('next').Metadata> {
+  const seo = await getHomeSeo();
+  return {
+    ...seo,
+    alternates: { canonical: SITE_URL },
+    openGraph: { ...seo, type: 'website', url: SITE_URL, siteName: SITE_NAME, locale: 'en_US' },
+    twitter: { ...seo, card: 'summary_large_image' },
+  };
+}
+
 export default async function Home() {
+  const seo = await getHomeSeo();
   const skyline = await getContributionSkyline(githubUsernameFromUrl(data.profile?.github));
 
   const jsonLd = {
@@ -18,7 +32,7 @@ export default async function Home() {
     "url": SITE_URL,
     "mainEntityOfPage": SITE_URL,
     "image": `${SITE_URL}/sanjeewa_pro.png`,
-    "description": SITE_DESCRIPTION,
+    "description": seo.description,
     "email": data.profile.email,
     "sameAs": [data.profile.github, data.profile.linkedin],
     "knowsAbout": data.skills.map((skill) => skill.name),
@@ -32,54 +46,10 @@ export default async function Home() {
         "name": "Esoft Metro College Jaela"
       }
     ],
-    "worksFor": [
-      {
-        "@type": "Organization",
-        "name": "UnicusX Private Limited"
-      },
-      {
-        "@type": "Organization",
-        "name": "Web Wizards"
-      },
-      {
-        "@type": "Organization",
-        "name": "CSI Dev Team"
-      },
-      {
-        "@type": "Organization",
-        "name": "MCS Computer Systems"
-      }
-    ],
     "memberOf": (data.volunteer ?? []).map((entry) => ({
       "@type": "Organization",
       "name": entry.organization
     })),
-    "makesOffer": [
-      {
-        "@type": "Offer",
-        "itemOffered": {
-          "@type": "SoftwareApplication",
-          "name": "The Maths Class",
-          "applicationCategory": "EducationalApplication"
-        }
-      },
-      {
-        "@type": "Offer",
-        "itemOffered": {
-          "@type": "SoftwareApplication",
-          "name": "Stock Analyzing Python Model",
-          "applicationCategory": "FinanceApplication"
-        }
-      },
-      {
-        "@type": "Offer",
-        "itemOffered": {
-          "@type": "SoftwareApplication",
-          "name": "Fixpoint",
-          "applicationCategory": "BusinessApplication"
-        }
-      }
-    ]
   };
 
   return (
@@ -121,6 +91,19 @@ export default async function Home() {
         <CyberMetropolis projects={data.projects} experiences={data.experience} skills={data.skills} education={data.profile.education} volunteer={data.volunteer as VolunteerEntry[]} skyline={skyline} profileName={data.profile.name} />
       </section>
 
+      <section aria-labelledby="projects" className="space-y-4">
+        <h2 id="projects" className="text-xl font-mono text-gray-300">
+          <span className="text-neon-cyan">#</span> Selected projects
+        </h2>
+        {data.projects.filter(project => project.status === 'completed').map(project => (
+          <details key={project.id} className="border-b border-white/10 pb-3">
+            <summary className="cursor-pointer text-neon-cyan">{project.title.trim()}</summary>
+            <p className="mt-2 text-gray-300">{project.description}</p>
+          </details>
+        ))}
+        <a href="#ping" className="text-neon-emerald underline">Contact Sanjeewa about a project</a>
+      </section>
+
       {/* CONTACT SECTION */}
       <section id="ping" className="space-y-4">
         <h2 className="text-xl font-mono text-gray-300">
@@ -129,6 +112,7 @@ export default async function Home() {
         <ApiTester profile={data.profile} />
       </section>
 
+      <AdminOverlay />
       {/* FOOTER */}
       <footer className="py-8 text-center text-xs font-mono text-gray-500 border-t border-white/10 mt-16">
         <p>SYSTEM UPTIME: <span className="text-neon-emerald">99.99%</span></p>
