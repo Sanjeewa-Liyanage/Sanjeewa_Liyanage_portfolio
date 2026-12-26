@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
-import { Activity, ChartColumn, FilePenLine, Search, Users } from "lucide-react";
-import { openHub, publish } from "./actions";
+import { Activity, BriefcaseBusiness, ChartColumn, FilePenLine, Search, Users } from "lucide-react";
+import dynamic from "next/dynamic";
+import { openHub, openPortfolio, publish } from "./actions";
 import { portfolioClient, type Copy } from "./client";
 import { draftChecks, scan, type Check } from "./audit";
 import Report from "./report";
 import styles from "./hub.module.css";
+
+const PortfolioEditor = dynamic(() => import("./portfolio-editor"));
 
 type Access = NonNullable<Awaited<ReturnType<typeof openHub>>> & { token: string };
 const tabs = [
@@ -18,6 +21,7 @@ const tabs = [
 export default function Hub({ origin, defaults }: { origin: string; defaults: Copy }) {
   const client = useRef<ReturnType<typeof portfolioClient>>(null);
   const [access, setAccess] = useState<Access>();
+  const [record, setRecord] = useState<Awaited<ReturnType<typeof openPortfolio>>>(null);
   const [preview, setPreview] = useState(false);
   const [draft, setDraft] = useState(defaults);
   const [results, setResults] = useState<Check[]>([]);
@@ -83,6 +87,24 @@ export default function Hub({ origin, defaults }: { origin: string; defaults: Co
   }
 
   const signedIn = access || preview;
+  function showPortfolio() {
+    setTab(5);
+    setMessage("");
+    if (record) return;
+    void run(async () => {
+      if (preview) {
+        const { default: local } = await import("../../../data/portfolio.json");
+        const { portfolioSchema } = await import("@/lib/portfolio");
+        setRecord({ content: portfolioSchema.parse(local), revision: 0, source: "JSON" });
+      } else if (access) {
+        const data = await openPortfolio(access.token);
+        if (!data) return "Editor unavailable. Check your session, portfolio_content migration and saved JSON.";
+        setRecord(data);
+      }
+      return "";
+    });
+  };
+
   return <main className={styles.hub}>
     <header><Link href="/">← Portfolio</Link><span>{new URL(origin).hostname}</span>
       {signedIn && <button disabled={busy} onClick={async () => {
@@ -102,11 +124,19 @@ export default function Hub({ origin, defaults }: { origin: string; defaults: Co
         </form>
         {process.env.NODE_ENV === "development" && <button disabled={busy} onClick={() => { setPreview(true); setMessage(""); }}>Preview without signing in</button>}
       </section> : <>
-        <nav>{tabs.map(([label, Icon],i) => i === 4 && access?.role !== "admin" ? null :
+        <nav>
+          {editable && <button disabled={busy} aria-pressed={tab === 5} onClick={showPortfolio}>
+            <BriefcaseBusiness size={16} />Portfolio editor
+          </button>}
+          {tabs.map(([label, Icon],i) => i === 4 && access?.role !== "admin" ? null :
           <button key={label} disabled={busy} aria-pressed={tab === i} onClick={() => {setTab(i); setMessage("");}}>
             <Icon size={16} />{label}
           </button>)}</nav>
         {preview && <p>Local preview uses default copy. Publishing, team changes and Google reports are disabled.</p>}
+        {tab === 5 && busy && <p>Loading portfolio?</p>}
+        {record && <div hidden={tab !== 5}>
+          <PortfolioEditor initial={record.content} source={record.source} revision={record.revision} token={access?.token} />
+        </div>}
         {tab === 0 && <div className={styles.columns}>
           <section>
             <h2>Homepage <small>/</small></h2>

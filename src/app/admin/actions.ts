@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { readPortfolio } from "@/lib/storage";
 import { defaults, SITE_URL } from "@/lib/site";
 import { portfolioClient, type Copy } from "./client";
 
@@ -39,4 +40,11 @@ export async function publish(token: string, copy: Copy | null) {
   if (error) return false;
   revalidatePath("/");
   return true;
+}
+
+export async function openPortfolio(token: string) {
+  const member = await authorize(token);
+  if (!member || member.role === "viewer") return null;
+  const record = await readPortfolio();
+  return record.revision === null ? null : record;
 }

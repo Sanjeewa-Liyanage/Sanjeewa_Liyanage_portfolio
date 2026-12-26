@@ -1,11 +1,11 @@
-import AdminOverlay from "@/components/AdminOverlay";
+import AdminShortcut from "@/components/AdminShortcut";
 import CyberMetropolis from '@/components/CyberMetropolis';
 import ProfileCard from '@/components/ProfileCard';
 import ApiTester from '@/components/ApiTester';
 import { getContributionSkyline, githubUsernameFromUrl } from '@/lib/github';
 import { getHomeSeo, SITE_NAME, SITE_URL } from '@/lib/site';
 import type { VolunteerEntry } from '@/components/city/Community';
-import data from '../../data/portfolio.json';
+import { readPortfolio } from '@/lib/storage';
 
 export const revalidate = 300;
 
@@ -20,15 +20,15 @@ export async function generateMetadata(): Promise<import('next').Metadata> {
 }
 
 export default async function Home() {
-  const seo = await getHomeSeo();
+  const [seo, { content: data }] = await Promise.all([getHomeSeo(), readPortfolio()]);
   const skyline = await getContributionSkyline(githubUsernameFromUrl(data.profile?.github));
 
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Person",
-    "name": "Sanjeewa Liyanage",
+    "name": data.profile.name,
     "alternateName": ["Prabath Sanjeewa", "Prabath Liyanage", "Prabath Sanjeewa Liyanage"],
-    "jobTitle": "Full-Stack Developer",
+    "jobTitle": data.profile.title,
     "url": SITE_URL,
     "mainEntityOfPage": SITE_URL,
     "image": `${SITE_URL}/sanjeewa_pro.png`,
@@ -36,16 +36,10 @@ export default async function Home() {
     "email": data.profile.email,
     "sameAs": [data.profile.github, data.profile.linkedin],
     "knowsAbout": data.skills.map((skill) => skill.name),
-    "alumniOf": [
-      {
-        "@type": "CollegeOrUniversity",
-        "name": "Uva Wellassa University of Sri Lanka"
-      },
-      {
-        "@type": "CollegeOrUniversity",
-        "name": "Esoft Metro College Jaela"
-      }
-    ],
+    "alumniOf": data.profile.education.map(entry => ({
+      "@type": "EducationalOrganization",
+      "name": entry.institution,
+    })),
     "memberOf": (data.volunteer ?? []).map((entry) => ({
       "@type": "Organization",
       "name": entry.organization
@@ -112,11 +106,11 @@ export default async function Home() {
         <ApiTester profile={data.profile} />
       </section>
 
-      <AdminOverlay />
+      <AdminShortcut />
       {/* FOOTER */}
       <footer className="py-8 text-center text-xs font-mono text-gray-500 border-t border-white/10 mt-16">
         <p>SYSTEM UPTIME: <span className="text-neon-emerald">99.99%</span></p>
-        <p className="mt-2 text-gray-600 cursor-default" title="Press Ctrl+Shift+A">SUDO ACCESS_RESTRICTED</p>
+        <p className="mt-2 text-gray-600 cursor-default" title="Press Ctrl+Shift+A">MARKETING HUB</p>
       </footer>
     </main>
   );

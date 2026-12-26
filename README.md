@@ -97,3 +97,20 @@ Use the numeric GA4 property ID. Search Console defaults to the production URL w
 a trailing slash. For a domain property enter sc-domain:yourdomain.com.
 Each report requests read-only access from the Google account opening it.
 No Google API secret is needed. Reporting reads existing data and does not install tracking.
+
+## Portfolio content
+
+After the Marketing Hub migrations, run
+`supabase/migrations/202612260003_portfolio_content.sql` once in the Supabase SQL editor.
+It creates a single public record with empty content. Sign in at /admin as an
+admin or editor, select **Portfolio editor**, review the bundled data and choose
+**Publish changes** to publish the first Supabase copy. Ctrl+Shift+A opens /admin.
+
+The homepage uses the entire published record or falls back to data/portfolio.json
+if the row is empty, invalid, missing or unreachable. Empty lists are intentional.
+If the record cannot be read safely, editing is disabled. Changes from a stale tab
+are rejected. Export your draft, then reload and sign in again to load the latest version.
+
+Saves refresh the homepage cache. Direct database changes use the five-minute
+revalidation interval. To update the bundled backup, download JSON from the editor,
+review it and commit it as data/portfolio.json. Only store public content.
