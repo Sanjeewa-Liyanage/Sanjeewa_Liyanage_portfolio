@@ -1,31 +1,26 @@
-import { getStore } from '@netlify/blobs';
-import fs from 'fs/promises';
-import path from 'path';
+import fallback from "../../data/portfolio.json";
+import { portfolioClient } from "@/app/admin/client";
+import { portfolioSchema } from "./portfolio";
 
-const LOCAL_DATA_PATH = path.join(process.cwd(), 'data', 'portfolio.json');
+const local = portfolioSchema.parse(fallback);
 
-// We use an environment variable to determine if we should use local FS or Blobs.
-// Typically Netlify injects NETLIFY=true
-const IS_NETLIFY = process.env.NETLIFY === 'true' || process.env.NETLIFY_BLOBS_CONTEXT;
-
-export async function updatePortfolioData(data: any) {
-  if (IS_NETLIFY) {
-    try {
-      const store = getStore('portfolio-data');
-      await store.setJSON('portfolio.json', data);
-      return true;
-    } catch (error) {
-      console.error("Failed to write to Netlify Blobs:", error);
-      return false;
-    }
-  }
-
-  // Local development
+export async function readPortfolio() {
   try {
-    await fs.writeFile(LOCAL_DATA_PATH, JSON.stringify(data, null, 2), 'utf-8');
-    return true;
-  } catch (error) {
-    console.error("Failed to write local portfolio.json", error);
-    return false;
+    const db = portfolioClient();
+    if (db) {
+      const { data, error } = await db.from("portfolio_content")
+        .select("content,revision").eq("id", 1)
+        .abortSignal(AbortSignal.timeout(3500)).maybeSingle();
+      if (!error && data) {
+        if (data.content === null) return { content: local, revision: data.revision, source: "JSON" };
+        const parsed = portfolioSchema.safeParse(data.content);
+        if (parsed.success) return { content: parsed.data, revision: data.revision, source: "Supabase" };
+      }
+      console.warn("Portfolio record missing, invalid or unavailable. Using bundled JSON.");
+    }
+  } catch {
+    console.warn("Portfolio request failed. Using bundled JSON.");
   }
+  // No trusted revision means the fallback must never be written over a live record.
+  return { content: local, revision: null, source: "JSON" };
 }

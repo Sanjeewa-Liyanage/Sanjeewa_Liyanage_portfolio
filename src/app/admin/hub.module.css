@@ -16,7 +16,7 @@
 .hub nav { margin-bottom:24px; gap:6px }
 .hub button { padding:11px 16px; border-radius:9px; font-size:14px; background:#23303c; cursor:pointer; font-weight:550 }
 .hub button:hover { background:#374957 }
-.hub button[aria-pressed=true], .hub section button:first-of-type { background:#75ebd0; color:#062622 }
+.hub button[aria-pressed=true], .hub section:not(.portfolio section) button:first-of-type, .hub button.primary { background:#75ebd0; color:#062622 }
 .hub button:disabled { opacity:.48; cursor:default }
 .hub label { display:block; font-size:14px; color:#c7d4df; margin:18px 0 }
 .hub input, .hub textarea, .hub select { display:block; background:#091118; color:white; width:100%; margin-top:7px; padding:12px; border-radius:8px; border:1px solid #374957; font-size:16px }
@@ -27,3 +27,26 @@
 .columns { display:grid; gap:20px; align-items:start }
 .hub td, .hub th { padding:12px; border-bottom:1px solid #ffffff16; white-space:nowrap }
 @media(min-width:850px) { .columns { grid-template-columns:1.25fr 1fr } }
+.portfolio { min-width:0 }
+.portfolio h2 { margin:0 }
+.toolbar, .tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+.toolbar { justify-content:space-between }
+.workspace { display:grid; gap:18px; align-items:start; margin-top:18px }
+.workspace section:first-child { padding:20px }
+.workspace section:first-child > label { margin-top:0 }
+.workspace .tools { border-top:1px solid #ffffff20; padding-top:16px }
+.workspace .tools button { flex:1; justify-content:center; padding:10px; gap:6px }
+.portfolio input[hidden], .portfolio input[type=file] { display:none }
+.portfolio input[type=color] { height:42px; padding:4px; cursor:pointer }
+.portfolio input[type=checkbox] { width:auto; display:inline; margin-right:8px }
+.portfolio textarea { resize:vertical }
+.entries { display:grid; gap:5px; max-height:45vh; overflow:auto; margin:16px 0 }
+.entries button { background:transparent; text-align:left; line-height:1.4; padding:10px }
+.entries button[aria-pressed=true] { background:#193e3d; color:#96f5df }
+.pair { display:grid; gap:0 16px }
+.pair label { min-width:0; margin-bottom:0 }
+.pair:last-child { margin-bottom:16px }
+.workspace :global(.grid) { grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr)) }
+@media(min-width:620px) { .pair { grid-template-columns:1fr 1fr } }
+@media(min-width:850px) { .workspace { grid-template-columns:300px minmax(0,1fr) } }
+@media(max-width:849px) { .entries { max-height:160px } }
