@@ -1,3 +1,4 @@
+import BuildingPreview from "@/components/BuildingPreview";
 ﻿import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -20,7 +21,10 @@ const lookup = cache(async (category: string, slug: string) => {
   const pages = portfolioPages(content);
   const entry = pages.find(p => p.category === category && p.slug === slug);
   if (!entry) notFound();
-  return { entry, pages, author: content.profile.name, url: SITE_URL + entry.path };
+  const entries = category === "projects" ? content.projects : category === "experience" ? content.experience
+    : category === "education" ? content.profile.education : content.volunteer ?? [];
+  const index = entries.findIndex(item => item.id === entry.id);
+  return { entry, pages, index, building: entries[index], author: content.profile.name, url: SITE_URL + entry.path };
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -36,7 +40,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function Detail({ params }: Props) {
   const { category, slug } = await params;
-  const { entry, pages, author, url } = await lookup(category, slug);
+  const { entry, pages, index, building, author, url } = await lookup(category, slug);
   const label = categories[entry.category];
   const related = pages.filter(p => p.category === category && p !== entry).slice(0, 4);
   const person = { "@type": "Person", name: author, url: SITE_URL };
@@ -64,6 +68,7 @@ export default async function Detail({ params }: Props) {
         <h1 className="mt-4 text-4xl font-bold tracking-tight text-white md:text-6xl">{entry.name}</h1>
         <p className="mt-5 text-neon-cyan">{entry.subtitle}</p>
       </header>
+      <BuildingPreview key={entry.path} category={entry.category} item={building} index={index} name={entry.name} />
       {entry.paragraphs.map((text,i) => <p key={i}>{text}</p>)}
       {entry.extra && <p className="whitespace-pre-line">{entry.extra}</p>}
       {entry.architecture && <section><h2 className="mb-3 text-2xl text-white">Architecture</h2>{entry.architecture}</section>}

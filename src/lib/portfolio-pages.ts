@@ -48,7 +48,7 @@ export function portfolioPages(data: Portfolio) {
     const description = entry.category === "projects"
       ? name + " by " + author + ". " + entry.paragraphs[0]
       : [author, categories[entry.category], name, entry.subtitle, ...entry.paragraphs, extra].filter(Boolean).join(" · ");
-    return { ...entry, name, extra, slug, path, title: name + " | " + author, description: summary(description) };
+    return { ...entry, id: raw.id, name, extra, slug, path, title: name + " | " + author, description: summary(description) };
   }
   return [
     ...data.projects.filter(p => p.title.trim() && p.description.trim() && !/coming soon/i.test(p.title)).map(p =>

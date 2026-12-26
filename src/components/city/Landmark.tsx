@@ -1177,7 +1177,7 @@ export interface LandmarkHudProps {
   labelY: number;
 }
 
-export const Landmark = memo(function Landmark({ project, spec, placement, color, isSelected, isRelated, isVisited = false, onSelect, reducedMotion, lite = false, Hud }: {
+export const Landmark = memo(function Landmark({ project, spec, placement, color, isSelected, isRelated, isVisited = false, onSelect, reducedMotion, lite = false, standalone = false, Hud }: {
   project: { id: string; title?: string; techStack?: string[] };
   spec: LandmarkSpec;
   placement: PlacedLandmark;
@@ -1191,6 +1191,7 @@ export const Landmark = memo(function Landmark({ project, spec, placement, color
   reducedMotion: boolean;
   /** Low-end devices: drop decorative extras. */
   lite?: boolean;
+  standalone?: boolean;
   /** Label + detail card, rendered unrotated above the landmark. */
   Hud?: ComponentType<LandmarkHudProps>;
 }) {
@@ -1223,8 +1224,8 @@ export const Landmark = memo(function Landmark({ project, spec, placement, color
           <Modules spec={spec} frame={frame} color={color} accent={accent} title={title} techStack={project.techStack ?? []} reducedMotion={reducedMotion} lite={lite} />
           {spec.ongoing && <Construction frame={frame} color={color} reducedMotion={reducedMotion} lite={lite} />}
         </group>
-        <Emblem name={spec.emblem} svg={spec.emblemSvg} color={color} y={emblemY} reducedMotion={reducedMotion} />
-        <Beacon y={emblemY + 1.2} color={color} intensity={hovered || isSelected ? 1 : isRelated || isVisited ? 0.8 : 0} lite={lite} />
+        <Emblem name={spec.emblem} svg={spec.emblemSvg} color={color} y={emblemY} reducedMotion={standalone || reducedMotion} />
+        {!standalone && <Beacon y={emblemY + 1.2} color={color} intensity={hovered || isSelected ? 1 : isRelated || isVisited ? 0.8 : 0} lite={lite} />}
         {Hud && <Hud project={project} color={color} onSelect={onSelect} isSelected={isSelected} labelY={emblemY + 1.4} />}
       </group>
     </SkinContext.Provider>
