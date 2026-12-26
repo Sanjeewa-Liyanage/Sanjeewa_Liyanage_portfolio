@@ -317,7 +317,7 @@ const HUB_MODELS: Record<CommunityHubKind, (props: HubProps) => React.JSX.Elemen
 // HUB
 // ==========================================
 
-export function CommunityHub({ entry, kind, color, position, rotationY, active, reducedMotion, onSelect }: {
+export function CommunityHub({ entry, kind, color, position, rotationY, active, reducedMotion, showLabel = true, onSelect }: {
   entry: VolunteerEntry;
   kind: CommunityHubKind;
   color: string;
@@ -325,6 +325,7 @@ export function CommunityHub({ entry, kind, color, position, rotationY, active, 
   rotationY: number;
   active: boolean;
   reducedMotion: boolean;
+  showLabel?: boolean;
   onSelect: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
@@ -346,7 +347,7 @@ export function CommunityHub({ entry, kind, color, position, rotationY, active, 
         <ringGeometry args={[HUB_FOOTPRINT - 0.15, HUB_FOOTPRINT, 48]} />
         <meshBasicMaterial color={color} transparent opacity={highlight ? 0.7 : 0.25} toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
-      <Billboard position={[0, HUB_TOP[kind] + 0.9, 0]}>
+      {showLabel && <Billboard position={[0, HUB_TOP[kind] + 0.9, 0]}>
         {subtitle && (
           <Text fontSize={0.34} color={color} anchorX="center" anchorY="bottom" outlineWidth={0.03} outlineColor="#000" maxWidth={9} textAlign="center" raycast={noRaycast}>
             {subtitle}
@@ -355,7 +356,7 @@ export function CommunityHub({ entry, kind, color, position, rotationY, active, 
         <Text position={[0, subtitle ? 0.5 : 0, 0]} fontSize={0.6} color={highlight ? '#ffffff' : '#d0d0e0'} anchorX="center" anchorY="bottom" outlineWidth={0.04} outlineColor={color} raycast={noRaycast}>
           {entry.shortName?.trim() || entry.organization}
         </Text>
-      </Billboard>
+      </Billboard>}
     </group>
   );
 }

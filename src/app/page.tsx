@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { categories, portfolioPages } from "@/lib/portfolio-pages";
 import AdminShortcut from "@/components/AdminShortcut";
 import CyberMetropolis from '@/components/CyberMetropolis';
 import ProfileCard from '@/components/ProfileCard';
@@ -21,6 +23,7 @@ export async function generateMetadata(): Promise<import('next').Metadata> {
 
 export default async function Home() {
   const [seo, { content: data }] = await Promise.all([getHomeSeo(), readPortfolio()]);
+  const pages = portfolioPages(data);
   const skyline = await getContributionSkyline(githubUsernameFromUrl(data.profile?.github));
 
   const jsonLd = {
@@ -85,18 +88,25 @@ export default async function Home() {
         <CyberMetropolis projects={data.projects} experiences={data.experience} skills={data.skills} education={data.profile.education} volunteer={data.volunteer as VolunteerEntry[]} skyline={skyline} profileName={data.profile.name} />
       </section>
 
-      <section aria-labelledby="projects" className="space-y-4">
-        <h2 id="projects" className="text-xl font-mono text-gray-300">
-          <span className="text-neon-cyan">#</span> Selected projects
-        </h2>
-        {data.projects.filter(project => project.status === 'completed').map(project => (
-          <details key={project.id} className="border-b border-white/10 pb-3">
-            <summary className="cursor-pointer text-neon-cyan">{project.title.trim()}</summary>
-            <p className="mt-2 text-gray-300">{project.description}</p>
-          </details>
-        ))}
-        <a href="#ping" className="text-neon-emerald underline">Contact Sanjeewa about a project</a>
-      </section>
+      <div className="grid gap-8 lg:grid-cols-2">
+        {Object.entries(categories).map(([category,label]) => {
+          const entries = pages.filter(p => p.category === category);
+          if (!entries.length) return null;
+          return <section key={category} aria-labelledby={category}>
+            <h2 id={category} className="mb-4 text-xl font-mono text-gray-300">
+              <span className="text-neon-cyan">#</span> {label}
+            </h2>
+            <ul>{entries.map(entry => <li key={entry.path} className="border-b border-white/10 py-3">
+              <Link href={entry.path} prefetch={false} className="text-neon-cyan hover:underline">{entry.name} &rarr;</Link>
+              <p className="mt-1 text-sm text-gray-400">{entry.subtitle}</p>
+              {entry.category === "projects" && <details className="mt-2 text-gray-300">
+                <summary className="cursor-pointer text-sm">Project summary</summary>
+                <p>{entry.paragraphs[0]}</p>
+              </details>}
+            </li>)}</ul>
+          </section>;
+        })}
+      </div>
 
       {/* CONTACT SECTION */}
       <section id="ping" className="space-y-4">

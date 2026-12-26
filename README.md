@@ -78,7 +78,12 @@ to try drafts and scan the local homepage. This option is excluded from producti
    Restore defaults clears the two override fields while keeping the homepage row.
 4. Verify anonymous users and viewers cannot update portfolio_seo, editors cannot call
    set_portfolio_role successfully, and a published edit appears on / after refresh.
-   Scan all pages reads the current host. The two uniqueness checks assume one public page.
+   Scan all pages checks the current host's sitemap pages, including duplicate titles and descriptions.
+
+Portfolio entries generate public pages under /projects, /experience, /education
+and /volunteering. Names determine URLs, so renaming a published entry changes
+its link. Add concrete contributions or outcomes under Additional public details.
+Project titles containing "coming soon" and projects without descriptions are excluded.
 
 ### Optional Google reporting
 

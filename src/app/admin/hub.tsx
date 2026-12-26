@@ -162,12 +162,12 @@ export default function Hub({ origin, defaults }: { origin: string; defaults: Co
           </section>
         </div>}
         {tab === 1 && <section>
-          <h2>{score}% · {results.length ? "Draft and homepage HTML" : "Draft only"}</h2>
-          <p>1 public page · Length ranges are suggestions. The score does not measure rankings.</p>
+          <h2>{score}% · {results.length ? "Draft and published pages" : "Draft only"}</h2>
+          <p>Two draft length checks and one overall check per sitemap page · Length ranges are suggestions. The score does not measure rankings.</p>
           <button disabled={busy} onClick={() => run(async () => {
             setResults([]);
             setResults(await scan(origin));
-            return "Scanned the homepage on this host.";
+            return "Scanned the published pages on this host.";
           })}>{busy ? "Scanning…" : "Scan all pages"}</button>
           {checks.map(([name,ok]) => <div key={name} className="flex justify-between gap-3 border-b border-white/10 py-3">
             {name}<span className={ok ? "text-emerald-300" : "text-amber-300"}>{ok ? "Pass" : "Review"}</span>

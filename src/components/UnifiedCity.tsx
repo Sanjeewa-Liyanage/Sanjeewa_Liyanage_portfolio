@@ -4,7 +4,6 @@ import { useRef, useState, useMemo, useEffect, useLayoutEffect, useCallback } fr
 import type { MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Billboard, Html, Stars, Text, CameraControls, Line, PerformanceMonitor } from '@react-three/drei';
-import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import type { ContributionSkyline } from '@/lib/github';
 import { citySound } from '@/lib/citySound';
@@ -33,7 +32,7 @@ import {
   Zap,
 } from 'lucide-react';
 
-const COLORS = ['#00f3ff', '#ff0055', '#00ff9d', '#ffb300', '#b829ff'];
+import { COLORS, COMMUNITY_COLORS } from '@/lib/city-colors';
 
 const EDUCATION_RADIUS = 35;
 /** The GitHub contribution skyline ring that encloses the city. */
@@ -95,7 +94,7 @@ const COMMUNITY_SLOTS: ({ kind: CommunityHubKind, place: 'back', lane: number } 
 const COMMUNITY_BACK_SPACING = 0.32;
 /** Minimum open ground between two community hubs. */
 const COMMUNITY_HUB_GAP = 4;
-const COMMUNITY_COLORS = ['#00b5e2', '#3d8bff', '#00ff9d', '#ff3d8b'];
+
 
 /** Fallback distance from a station on the line to the centre of its company block. */
 const COMPANY_TRACK_OFFSET = 8;
@@ -1207,7 +1206,7 @@ function ClockTower({ color = '#00f3ff', reducedMotion = false, isFocused = fals
 // UNIFIED SCENE CONTROLLER
 // ==========================================
 
-function SceneController({ projects, experiences, skills, education, volunteer = [], focusedVolunteerId = null, communityFocused = false, onFocusVolunteer, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange, focusedExperienceIndex, onFocusExperience, clockFocused = false, onFocusClock, quality, reducedMotion, skyline, profileName, courierPaused = false, courierSkip = 0, onCourierEvent }: any) {
+function SceneController({ projects, experiences, skills, education, volunteer = [], focusedVolunteerId = null, communityFocused = false, onFocusVolunteer, selectedProjectId, onSelectProject, selectedSkillId, onSelectSkill, selectedStationCategory, onSelectStation, onActiveExpChange, focusedEducationIndex, focusedExperienceIndex, onFocusExperience, clockFocused = false, onFocusClock, quality, reducedMotion, skyline, profileName, courierPaused = false, courierSkip = 0, onCourierEvent }: any) {
   const controlsRef = useRef<CameraControls>(null);
   const lite = quality !== 'high';
 
@@ -1793,6 +1792,9 @@ function SceneController({ projects, experiences, skills, education, volunteer =
         const cx = communityHubs.reduce((sum, hub) => sum + hub.x, 0) / communityHubs.length;
         const cz = communityHubs.reduce((sum, hub) => sum + hub.z, 0) / communityHubs.length;
         controlsRef.current.setLookAt(cx - 6, 36, cz + 20, cx, 0, cz - 2, !reducedMotion);
+      } else if (focusedEducationIndex !== null && campusPlacements[focusedEducationIndex]) {
+        const { x, z, angle } = campusPlacements[focusedEducationIndex];
+        controlsRef.current.setLookAt(x - 22 * Math.sin(angle), 13, z - 22 * Math.cos(angle), x, 5, z, !reducedMotion);
       } else if (focusedExperienceIndex !== null && companyPositions[focusedExperienceIndex]) {
         const company = companyPositions[focusedExperienceIndex];
         controlsRef.current.setLookAt(company.x - 9, 9, company.z + 12, company.x, 4, company.z, !reducedMotion);
@@ -1800,7 +1802,7 @@ function SceneController({ projects, experiences, skills, education, volunteer =
         controlsRef.current.setLookAt(0, 20, 45, 0, 0, 0, !reducedMotion);
       }
     }
-  }, [clockFocused, focusedProjectId, selectedSkillId, selectedStationCategory, landmarkLayout, landmarkSpecs, powerGrid, focusedExperienceIndex, companyPositions, focusedVolunteerId, communityFocused, communityHubs, reducedMotion]);
+  }, [clockFocused, focusedProjectId, selectedSkillId, selectedStationCategory, landmarkLayout, landmarkSpecs, powerGrid, focusedEducationIndex, campusPlacements, focusedExperienceIndex, companyPositions, focusedVolunteerId, communityFocused, communityHubs, reducedMotion]);
 
   // Sync state to UI
   useEffect(() => {
@@ -2277,7 +2279,7 @@ export default function UnifiedCity({
   education = [],
   volunteer = [],
   isActive = true,
-  quality = 'high',
+  quality: requestedQuality = 'high',
   reducedMotion = false,
   skyline = null,
   profileName,
@@ -2301,13 +2303,30 @@ export default function UnifiedCity({
 }) {
   const [activeExp, setActiveExp] = useState<any | null>(null);
   const [activeColor, setActiveColor] = useState(COLORS[0]);
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  // This scene mounts client-side after the homepage city enters the viewport.
+  const [destination] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('building');
+    const category = params.get('category');
+    function find(group: string, entries: { id?: string }[]) {
+      const index = group === category && id ? entries.findIndex(entry => entry.id === id) : -1;
+      return index < 0 ? null : index;
+    }
+    return {
+      project: find('projects', projects) !== null ? id : null,
+      company: find('experience', experiences),
+      education: find('education', education),
+      volunteer: find('volunteering', volunteer) !== null ? id : null,
+    };
+  });
+  const [focusedEducationIndex, setFocusedEducationIndex] = useState(destination.education);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(destination.project);
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
   const [selectedStationCategory, setSelectedStationCategory] = useState<string | null>(null);
-  const [focusedExperienceIndex, setFocusedExperienceIndex] = useState<number | null>(null);
+  const [focusedExperienceIndex, setFocusedExperienceIndex] = useState<number | null>(destination.company);
   const [clockFocused, setClockFocused] = useState(false);
-  const [communityFocused, setCommunityFocused] = useState(false);
-  const [focusedVolunteerId, setFocusedVolunteerId] = useState<string | null>(null);
+  const [communityFocused, setCommunityFocused] = useState(!!destination.volunteer);
+  const [focusedVolunteerId, setFocusedVolunteerId] = useState<string | null>(destination.volunteer);
   // Adaptive resolution: drop to 1x pixel ratio when the frame rate cannot keep up.
   const [lowDpr, setLowDpr] = useState(false);
   // The browser can drop the city's WebGL context (seen on integrated GPUs while the scene and its text
@@ -2315,6 +2334,8 @@ export default function UnifiedCity({
   // remount the Canvas to get a fresh context, and give up with a message after a few tries.
   const [canvasAttempt, setCanvasAttempt] = useState(0);
   const [webglFailed, setWebglFailed] = useState(false);
+  const [safeGraphics, setSafeGraphics] = useState(false);
+  const quality = safeGraphics ? 'low' : requestedQuality;
   const canvasAttemptRef = useRef(0);
   const recoveryTimerRef = useRef<number | undefined>(undefined);
   const unmountedRef = useRef(false);
@@ -2328,9 +2349,10 @@ export default function UnifiedCity({
   const handleCanvasCreated = useCallback(({ gl }: { gl: THREE.WebGLRenderer }) => {
     const canvas = gl.domElement;
     const attempt = canvasAttemptRef.current;
-    canvas.addEventListener('webglcontextlost', () => {
+    const recover = () => {
       // Ignore losses from a canvas being torn down (R3F force-loses the context on unmount).
       if (unmountedRef.current || attempt !== canvasAttemptRef.current) return;
+      setSafeGraphics(true);
       window.clearTimeout(recoveryTimerRef.current);
       recoveryTimerRef.current = window.setTimeout(() => {
         if (unmountedRef.current || attempt !== canvasAttemptRef.current) return;
@@ -2341,8 +2363,12 @@ export default function UnifiedCity({
         canvasAttemptRef.current = attempt + 1;
         setCanvasAttempt(attempt + 1);
       }, WEBGL_RESTORE_WAIT_MS);
+    };
+    canvas.addEventListener('webglcontextlost', recover);
+    canvas.addEventListener('webglcontextrestored', () => {
+      if (attempt === canvasAttemptRef.current) window.clearTimeout(recoveryTimerRef.current);
     });
-    canvas.addEventListener('webglcontextrestored', () => window.clearTimeout(recoveryTimerRef.current));
+    if (gl.getContext().isContextLost() || !gl.getContextAttributes()) recover();
   }, []);
   const retryWebgl = useCallback(() => {
     canvasAttemptRef.current = 0;
@@ -2387,6 +2413,7 @@ export default function UnifiedCity({
     setClockFocused(false);
     setCommunityFocused(false);
     setFocusedVolunteerId(null);
+    setFocusedEducationIndex(null);
     setFocusedExperienceIndex(null);
     setSelectedProjectId(project?.id || null);
     if (project) { setSelectedSkillId(null); setSelectedStationCategory(null); citySound.play('select'); }
@@ -2396,6 +2423,7 @@ export default function UnifiedCity({
     setClockFocused(false);
     setCommunityFocused(false);
     setFocusedVolunteerId(null);
+    setFocusedEducationIndex(null);
     setFocusedExperienceIndex(null);
     setSelectedSkillId(skill?.id || null);
     if (skill) { setSelectedProjectId(null); setSelectedStationCategory(null); citySound.play('select'); }
@@ -2405,6 +2433,7 @@ export default function UnifiedCity({
     setClockFocused(false);
     setCommunityFocused(false);
     setFocusedVolunteerId(null);
+    setFocusedEducationIndex(null);
     setFocusedExperienceIndex(null);
     setSelectedStationCategory(category);
     if (category) { setSelectedProjectId(null); setSelectedSkillId(null); citySound.play('select'); }
@@ -2414,6 +2443,7 @@ export default function UnifiedCity({
     setSelectedProjectId(null);
     setSelectedSkillId(null);
     setSelectedStationCategory(null);
+    setFocusedEducationIndex(null);
     setFocusedExperienceIndex(null);
     setClockFocused(false);
     setCommunityFocused(false);
@@ -2668,7 +2698,7 @@ export default function UnifiedCity({
       )}
 
       {/* Return Button Overlay */}
-      <div className={`absolute bottom-8 left-1/2 z-[200] -translate-x-1/2 transition-all duration-500 ${selectedProjectId || selectedSkillId || selectedStationCategory || focusedExperienceIndex !== null || clockFocused || communityFocused ? 'opacity-100 translate-y-0' : 'pointer-events-none translate-y-10 opacity-0'}`}>
+      <div className={`absolute bottom-8 left-1/2 z-[200] -translate-x-1/2 transition-all duration-500 ${selectedProjectId || selectedSkillId || selectedStationCategory || focusedExperienceIndex !== null || focusedEducationIndex !== null || clockFocused || communityFocused ? 'opacity-100 translate-y-0' : 'pointer-events-none translate-y-10 opacity-0'}`}>
         <button
           onClick={returnToOverview}
           className="flex items-center gap-2 bg-black/80 border border-neon-cyan text-neon-cyan px-6 py-3 rounded font-mono hover:bg-neon-cyan/20 hover:scale-105 transition-all shadow-[0_0_20px_rgba(0,243,255,0.2)]"
@@ -2686,14 +2716,14 @@ export default function UnifiedCity({
         </div>
       )}
 
-      <Canvas
+      {!webglFailed && <Canvas
         key={canvasAttempt}
         onCreated={handleCanvasCreated}
         camera={{ position: [0, 20, 45], fov: 50 }}
-        // Render at up to 2x on sharp screens; step down only when the frame rate cannot keep up.
-        dpr={quality === 'high' ? (lowDpr ? [1, 1.25] : [1, 2]) : [1, 1.25]}
+        // Limit render-target memory on large displays and after a device reset.
+        dpr={safeGraphics ? 1 : quality === 'high' && !lowDpr ? [1, 1.5] : [1, 1.25]}
         frameloop={!isActive ? 'never' : reducedMotion ? 'demand' : 'always'}
-        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        gl={{ antialias: canvasAttempt === 0 && !safeGraphics, powerPreference: 'high-performance' }}
       >
         <color attach="background" args={['#020205']} />
         <PerformanceMonitor onDecline={() => setLowDpr(true)} onIncline={() => setLowDpr(false)} flipflops={3} onFallback={() => setLowDpr(true)} />
@@ -2723,6 +2753,7 @@ export default function UnifiedCity({
           onSelectSkill={handleSelectSkill}
           selectedStationCategory={selectedStationCategory}
           onSelectStation={handleSelectStation}
+          focusedEducationIndex={focusedEducationIndex}
           focusedExperienceIndex={focusedExperienceIndex}
           onFocusExperience={focusExperience}
           clockFocused={clockFocused}
@@ -2735,16 +2766,13 @@ export default function UnifiedCity({
           courierSkip={courierSkip}
           onCourierEvent={handleCourierEvent}
         />
-
-        {quality === 'high' && (
-          // Explicit MSAA keeps edges and thin neon lines smooth through the post-processing pass.
-          <EffectComposer multisampling={4}>
-            {/* Higher threshold so only neon blooms, not the whole scene; no film grain, for crisper detail. */}
-            <Bloom luminanceThreshold={0.3} luminanceSmoothing={0.6} mipmapBlur intensity={1.1} />
-            <Vignette eskil={false} offset={0.15} darkness={0.9} />
-          </EffectComposer>
-        )}
-      </Canvas>
+      </Canvas>}
+      {/* Keep the vignette independent of WebGL so a device reset cannot interrupt it. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{ background: 'radial-gradient(ellipse at center, transparent 48%, rgba(2,2,5,0.46) 100%)' }}
+      />
     </div>
   );
 }

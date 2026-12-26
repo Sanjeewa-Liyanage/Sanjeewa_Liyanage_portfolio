@@ -310,9 +310,10 @@ function SchoolHouse({ color, reducedMotion }: { color: string; reducedMotion: b
   );
 }
 
-export function EducationBuilding({ position, rotation, edu, reducedMotion = false }: {
+export function EducationBuilding({ position, rotation, edu, showLabel = true, reducedMotion = false }: {
   position: [number, number, number];
   rotation: [number, number, number];
+  showLabel?: boolean;
   edu: EducationEntry;
   reducedMotion?: boolean;
 }) {
@@ -325,7 +326,7 @@ export function EducationBuilding({ position, rotation, edu, reducedMotion = fal
       {kind === 'university' && <UniversityHall color={color} reducedMotion={reducedMotion} />}
       {kind === 'college' && <CollegeBlock color={color} reducedMotion={reducedMotion} />}
       {kind === 'school' && <SchoolHouse color={color} reducedMotion={reducedMotion} />}
-      <NameLabel y={kind === 'university' ? 11.4 : 9.8} title={edu.institution || 'Institution'} subtitle={subtitle} color={color} />
+      {showLabel && <NameLabel y={kind === 'university' ? 11.4 : 9.8} title={edu.institution || 'Institution'} subtitle={subtitle} color={color} />}
     </group>
   );
 }
@@ -731,13 +732,14 @@ function InnovationLab({ color, isCurrent, reducedMotion }: { color: string; isC
   );
 }
 
-const COMPANY_LABEL_Y: Record<CompanyKind, number> = { hq: 15.8, studio: 10.8, service: 6.2, lab: 7.6 };
+export const COMPANY_LABEL_Y: Record<CompanyKind, number> = { hq: 15.8, studio: 10.8, service: 6.2, lab: 7.6 };
 
-export function CompanyBuilding({ position, rotation, themeColor, isCurrent, exp, reducedMotion = false, onSelect }: {
+export function CompanyBuilding({ position, rotation, themeColor, isCurrent, exp, showLabel = true, reducedMotion = false, onSelect }: {
   position: [number, number, number];
   rotation: [number, number, number];
   themeColor: string;
   isCurrent: boolean;
+  showLabel?: boolean;
   exp: ExperienceEntry;
   reducedMotion?: boolean;
   onSelect?: () => void;
@@ -768,7 +770,7 @@ export function CompanyBuilding({ position, rotation, themeColor, isCurrent, exp
       {kind === 'studio' && <SoftwareStudio {...props} />}
       {kind === 'service' && <ServiceWorkshop {...props} />}
       {kind === 'lab' && <InnovationLab {...props} />}
-      <NameLabel y={COMPANY_LABEL_Y[kind]} title={exp.organization?.trim() || 'Company'} subtitle={subtitle} color={color} dim={!isCurrent} />
+      {showLabel && <NameLabel y={COMPANY_LABEL_Y[kind]} title={exp.organization?.trim() || 'Company'} subtitle={subtitle} color={color} dim={!isCurrent} />}
     </group>
   );
 }

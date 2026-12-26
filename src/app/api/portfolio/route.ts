@@ -21,5 +21,7 @@ export async function PUT(request: Request) {
   });
   if (!data) return new Response("Access denied or content changed. Export your draft, then reload and sign in again.", { status: 409 });
   revalidatePath("/");
+  revalidatePath("/[category]/[slug]", "page");
+  revalidatePath("/sitemap.xml");
   return Response.json(data);
 }

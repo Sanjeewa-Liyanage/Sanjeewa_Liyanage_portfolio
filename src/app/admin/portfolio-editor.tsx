@@ -214,6 +214,8 @@ export default function PortfolioEditor({ initial, revision, source, token }: Pr
           <button onClick={() => update({ roles: [...roles,{ title: "" }] })}>Add role</button>
           {field("highlights","Highlights · one per line","lines")}
         </>}
+        {item && group !== "profile" && group !== "skills" &&
+          field("details","Additional public details including contributions, outcomes or coursework","long")}
       </section>
     </div>
   </fieldset>;
